@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:enabled="true"
+        android:icon="@android:drawable/ic_input_add"
+        android:shortcutId="action_new_task"
+        android:shortcutLongLabel="@string/shortcut_new_task"
+        android:shortcutShortLabel="@string/shortcut_new_task">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="taskforge:///quick-add"
+            android:targetClass="dev.taskforge.android.MainActivity"
+            android:targetPackage="dev.taskforge.android" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_today"
+        android:shortcutId="action_today"
+        android:shortcutLongLabel="@string/shortcut_today"
+        android:shortcutShortLabel="@string/shortcut_today">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="taskforge:///space/today"
+            android:targetClass="dev.taskforge.android.MainActivity"
+            android:targetPackage="dev.taskforge.android" />
+    </shortcut>
+    <shortcut
+        android:enabled="true"
+        android:icon="@android:drawable/ic_menu_search"
+        android:shortcutId="action_search"
+        android:shortcutLongLabel="@string/shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="taskforge:///?search=true"
+            android:targetClass="dev.taskforge.android.MainActivity"
+            android:targetPackage="dev.taskforge.android" />
+    </shortcut>
+</shortcuts>
