@@ -116,7 +116,7 @@ fun TaskForgeApp(viewModel: TaskForgeViewModel) {
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
-                title = { Text("VaultFlow") },
+                title = { Text("Tasker") },
                 actions = {
                     if (state.hasVaultConnected) {
                         IconButton(onClick = { viewModel.refreshVault() }) {

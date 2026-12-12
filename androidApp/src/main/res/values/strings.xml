@@ -1,9 +1,9 @@
 <resources>
-    <string name="app_name">VaultFlow</string>
+    <string name="app_name">Tasker</string>
     <string name="shortcut_new_task">New Task</string>
     <string name="shortcut_today">Today</string>
     <string name="shortcut_search">Search Tasks</string>
     <string name="tile_quick_add">New Task</string>
-    <string name="widget_tasks_label">VaultFlow Tasks</string>
+    <string name="widget_tasks_label">Tasker Tasks</string>
     <string name="widget_tasks_desc">View and complete tasks from a Space or Project</string>
 </resources>

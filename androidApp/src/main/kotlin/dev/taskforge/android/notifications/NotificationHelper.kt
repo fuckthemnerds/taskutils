@@ -168,7 +168,7 @@ object NotificationHelper {
 
         val notification = NotificationCompat.Builder(context, CHANNEL_BRIEFING)
             .setSmallIcon(android.R.drawable.ic_menu_today)
-            .setContentTitle("VaultFlow Daily Briefing")
+            .setContentTitle("Tasker Daily Briefing")
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
