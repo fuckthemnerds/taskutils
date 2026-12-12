@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DIST_BIN="$ROOT_DIR/cli/build/install/tasks/bin/tasks"
+
+if [[ ! -x "$DIST_BIN" ]]; then
+  echo "Building tasks CLI distribution..." >&2
+  "$ROOT_DIR/scripts/nix-gradle.sh" :cli:installDist >&2
+fi
+
+if command -v java >/dev/null 2>&1; then
+  exec "$DIST_BIN" "$@"
+else
+  exec nix develop "$ROOT_DIR" -c "$DIST_BIN" "$@"
+fi
