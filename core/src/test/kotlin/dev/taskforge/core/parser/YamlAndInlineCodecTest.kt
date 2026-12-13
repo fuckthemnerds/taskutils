@@ -222,4 +222,30 @@ class YamlAndInlineCodecTest {
         assertNull(hyphenReq.dueTime)
         assertNull(hyphenReq.durationMinutes)
     }
+
+    @Test
+    fun `quick capture parses natural reminder tokens`() {
+        val today = LocalDate.of(2026, 12, 13)
+
+        val tomTimed = QuickCaptureParser.parse("Call bank ^tomorrowT09:00", today)
+        assertEquals("Call bank", tomTimed.title)
+        assertEquals("2026-12-14T09:00", tomTimed.reminderAt)
+
+        val todayOnly = QuickCaptureParser.parse("Check mail ^today", today)
+        assertEquals("Check mail", todayOnly.title)
+        assertEquals("2026-12-13T09:00", todayOnly.reminderAt)
+
+        val timeOnly = QuickCaptureParser.parse("Take meds ^18:30", today)
+        assertEquals("Take meds", timeOnly.title)
+        assertEquals("2026-12-13T18:30", timeOnly.reminderAt)
+
+        val timeWithDue = QuickCaptureParser.parse("Submit paper @tomorrow ^18:30", today)
+        assertEquals("Submit paper", timeWithDue.title)
+        assertEquals("2026-12-14", timeWithDue.dueDate)
+        assertEquals("2026-12-14T18:30", timeWithDue.reminderAt)
+
+        val isoExact = QuickCaptureParser.parse("Meeting ^2026-12-20T14:15", today)
+        assertEquals("Meeting", isoExact.title)
+        assertEquals("2026-12-20T14:15", isoExact.reminderAt)
+    }
 }

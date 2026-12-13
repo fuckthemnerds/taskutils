@@ -22,7 +22,8 @@ object QuickCaptureParser {
     private val SCHEDULED_REGEX = Regex("(?:^|\\s)~(today|tomorrow|next-?mon|next-?week|\\+\\d+d|\\d{4}-\\d{2}-\\d{2})(?:T(\\d{2}:\\d{2}))?\\b", RegexOption.IGNORE_CASE)
     private val START_PREFIX_REGEX = Regex("(?:^|\\s)start:(today|tomorrow|next-?mon|next-?week|\\+\\d+d|\\d{4}-\\d{2}-\\d{2})(?:T(\\d{2}:\\d{2}))?\\b", RegexOption.IGNORE_CASE)
     private val START_REGEX = Regex("(?:^|\\s)🛫\\s*(today|tomorrow|next-?mon|next-?week|\\+\\d+d|\\d{4}-\\d{2}-\\d{2})(?:T(\\d{2}:\\d{2}))?\\b", RegexOption.IGNORE_CASE)
-    private val REMINDER_REGEX = Regex("(?:^|\\s)\\^(\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2})\\b")
+    private val REMINDER_DATE_TIME_REGEX = Regex("(?:^|\\s)\\^(today|tomorrow|next-?mon|next-?week|\\+\\d+d|\\d{4}-\\d{2}-\\d{2})(?:T(\\d{2}:\\d{2}))?\\b", RegexOption.IGNORE_CASE)
+    private val REMINDER_TIME_ONLY_REGEX = Regex("(?:^|\\s)\\^(\\d{1,2}:\\d{2})\\b")
     private val EVERY_REGEX = Regex("(?:^|\\s)(every\\s+(?:\\d+\\s+)?(?:day|days|daily|week|weeks|weekly|month|months|monthly|year|years|yearly|weekday)(?:\\s+on\\s+[a-z,\\s]+?)?(?:\\s+when\\s+done)?)\\b", RegexOption.IGNORE_CASE)
     private val TIME_RANGE_REGEX = Regex("(?:^|\\s)(\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)\\s*-\\s*(\\d{1,2}(?::\\d{2})?\\s*(?:am|pm)?)\\b", RegexOption.IGNORE_CASE)
     private val STANDALONE_TIME_REGEX = Regex("(?:^|\\s)(?:at\\s+)?(noon|midnight|\\d{1,2}:\\d{2}\\s*(?:am|pm)?|\\d{1,2}\\s*(?:am|pm))\\b", RegexOption.IGNORE_CASE)
@@ -98,9 +99,25 @@ object QuickCaptureParser {
             text = text.replaceFirst(it.value, " ")
         }
 
-        REMINDER_REGEX.find(text)?.let {
-            reminderAt = it.groupValues[1]
-            text = text.replaceFirst(it.value, " ")
+        REMINDER_DATE_TIME_REGEX.find(text)?.let {
+            val resolvedDate = resolveDateToken(it.groupValues[1], today)?.toString()
+            if (resolvedDate != null) {
+                val remTime = it.groupValues[2].takeIf { t -> t.isNotBlank() } ?: "09:00"
+                reminderAt = "${resolvedDate}T$remTime"
+                text = text.replaceFirst(it.value, " ")
+            }
+        }
+        if (reminderAt == null) {
+            REMINDER_TIME_ONLY_REGEX.find(text)?.let { m ->
+                val parts = m.groupValues[1].split(':')
+                val hour = parts.getOrNull(0)?.toIntOrNull()
+                val minute = parts.getOrNull(1)?.toIntOrNull()
+                if (hour != null && minute != null && hour in 0..23 && minute in 0..59) {
+                    val baseDate = dueDate ?: scheduledDate ?: today.toString()
+                    reminderAt = "${baseDate}T%02d:%02d".format(hour, minute)
+                    text = text.replaceFirst(m.value, " ")
+                }
+            }
         }
 
         EVERY_REGEX.find(text)?.let {
