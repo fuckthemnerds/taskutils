@@ -1,6 +1,6 @@
 # Development
 
-Build, test, and packaging instructions for the TaskForge repository.
+Build, test, and packaging instructions for the TaskUtil repository.
 
 ## Prerequisites
 
@@ -120,11 +120,10 @@ Notes for maintainers (see the comments in `flake.nix` for detail):
 
 ## Releasing
 
-Releases are built locally (there is no CI); scripts mirror the rsvp-reader
-release flow:
+Releases are built locally (there is no CI):
 
 1. **Bump the version.** There is a single version everywhere: the Android
-   `versionName`/`versionCode` in `androidApp/build.gradle.kts`, the Obsidian
+   `versionName`/`versionCode` in `androidApp/build.gradle.kts`, the editor
    plugin `manifest.json`, and `nix/release.json`. Set all three with:
 
    ```bash
@@ -160,20 +159,18 @@ release flow:
    ```
 
    The production keystore lives outside the repo in `~/.ssh`
-   (`tasker-release.keystore` plus `tasker-release.password`, both mode
-   600, alias `tasker`). Feed the build from those files, e.g. in fish:
+   (`taskutil-release.keystore` plus `taskutil-release.password`, both mode
+   600, alias `taskutil`). Feed the build from those files, e.g. in fish:
 
    ```fish
-   set -x ANDROID_KEYSTORE_PATH ~/.ssh/tasker-release.keystore
-   set -x ANDROID_KEYSTORE_PASSWORD (cat ~/.ssh/tasker-release.password)
-   set -x ANDROID_KEY_ALIAS tasker
+   set -x ANDROID_KEYSTORE_PATH ~/.ssh/taskutil-release.keystore
+   set -x ANDROID_KEYSTORE_PASSWORD (cat ~/.ssh/taskutil-release.password)
+   set -x ANDROID_KEY_ALIAS taskutil
    node scripts/build-release.mjs --android
    ```
 
-   The recovery copy is in KeePassXC: entry "TaskUtil release keystore"
-   in `~/Storage-Syncthing/keepass/MyDatabase.kdbx` holds the keystore
-   password and the keystore file as an attachment (the database is
-   Syncthing-synced). Losing the keystore means existing installs can
+   The recovery copy is in your password manager: entry "TaskUtil release keystore"
+   holds the keystore password and the keystore file as an attachment. Losing the keystore means existing installs can
    never be updated in place. Keystore/password files are gitignored
    (`*.keystore`, `*.jks`, `*-release.password`) as a guard.
 
@@ -217,7 +214,7 @@ From `gradle/libs.versions.toml`:
 | JUnit 4 | 4.13.2 |
 
 Android: `compileSdk 35`, `minSdk 26`, `targetSdk 35`, namespace/applicationId
-`dev.taskforge.android`, version `1.0.0` (versionCode `10000`).
+`dev.taskutil.android`, version `1.0.0` (versionCode `10000`).
 
 ## Repository layout
 
@@ -228,7 +225,7 @@ Android: `compileSdk 35`, `minSdk 26`, `targetSdk 35`, namespace/applicationId
 ├── core/                Shared Kotlin library (:core)
 ├── docs/                Documentation
 ├── gradle/              libs.versions.toml (no wrapper)
-├── obsidian-plugin/     Standalone Obsidian plugin
+├── plugin/     Standalone editor plugin
 ├── scripts/             nix-gradle.sh
 ├── build.gradle.kts
 ├── settings.gradle.kts
@@ -247,7 +244,7 @@ and the official Kotlin code style.
 |---|---|---|
 | `:core` | `:core:test` | `ConfigAndSpacesTest`, `YamlAndInlineCodecTest`, `QueryDslTest`, `VaultTaskServiceTest` |
 | `:cli` | `:cli:test` | `McpServerTest` |
-| `:androidApp` | `:androidApp:testDebugUnitTest` | `UiLogicTest`, `GoogleCalendarSyncPlannerTest`, `QuickCaptureSuggestionsTest` |
+| `:androidApp` | `:androidApp:testDebugUnitTest` | `UiLogicTest`, `CalendarSyncPlannerTest`, `QuickCaptureSuggestionsTest` |
 
 ## Docs
 

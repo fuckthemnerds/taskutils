@@ -1,7 +1,7 @@
 <resources>
     <color name="ic_launcher_background">#161616</color>
-    <color name="carbon_background">#161616</color>
-    <color name="carbon_layer_01">#262626</color>
-    <color name="carbon_border_subtle">#393939</color>
-    <color name="carbon_interactive">#0F62FE</color>
+    <color name="ui_background">#161616</color>
+    <color name="ui_layer_01">#262626</color>
+    <color name="ui_border_subtle">#393939</color>
+    <color name="ui_interactive">#0F62FE</color>
 </resources>

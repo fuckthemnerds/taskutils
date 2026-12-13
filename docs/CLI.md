@@ -1,13 +1,13 @@
 # `tasks` CLI Reference
 
 The `tasks` CLI is the command-line front end of the `:cli` module. It reads and
-writes a TaskForge/TaskUtil vault directly (through `:core`) and can also start
+writes a TaskUtil/TaskUtil vault directly (through `:core`) and can also start
 the MCP server used by agents and editors.
 
 - Launcher: `./tasks` at the repository root (see [DEVELOPMENT.md](DEVELOPMENT.md#cli-launcher))
 - Nix package: `nix run .#` / `nix profile install .#` (see [DEVELOPMENT.md](DEVELOPMENT.md#nix-package-declarative-cli-install))
 - Installed binary: `cli/build/install/tasks/bin/tasks`
-- Main class: `dev.taskforge.cli.MainKt`
+- Main class: `dev.taskutil.cli.MainKt`
 - MCP mode: `tasks mcp` (see [MCP_SERVER.md](MCP_SERVER.md))
 
 ## Invocation
@@ -27,9 +27,8 @@ before the command is dispatched. If no command remains, `tasks help` runs.
 ### Vault resolution order
 
 1. `--vault` / `-v` argument
-2. `TASKFORGE_VAULT` environment variable
-3. `/home/sisyphus/Storage-Syncthing/obsidian/MyVault`, if it exists
-4. Current working directory
+2. `TASKUTIL_VAULT` environment variable
+3. Current working directory
 
 ### Flag parsing rules
 
@@ -49,7 +48,7 @@ before the command is dispatched. If no command remains, `tasks help` runs.
 | `doctor` | `tasks doctor [--json]` | Vault health report. Exits `78` when settings are quarantined. |
 | `dialect` | `tasks dialect [--json]` | Print the resolved dialect preset and syntax contract. |
 | `spaces` | `tasks spaces [--counts]` | List saved spaces; `--counts` adds task counts. |
-| `settings` | `tasks settings [init [--preset <p>] \| doctor]` | `init` writes `taskutil/Settings/`; no subcommand runs `doctor`. Preset: `auto`, `taskforge`, `beautytasks`. |
+| `settings` | `tasks settings [init [--preset <p>] \| doctor]` | `init` writes `taskutil/Settings/`; no subcommand runs `doctor`. Preset: `auto`, `taskutil`, `legacy`. |
 | `query` | `tasks query ['<expr>'] [options]` | Query-DSL search, optionally scoped to a space. |
 | `projects` | `tasks projects [--json]` | List projects and areas. |
 | `list` (`ls`) | `tasks list [options]` | List tasks with simple filters or a smart view. |
@@ -164,7 +163,7 @@ tasks edit --query <expr> [mutation flags] [--acknowledge-count N]
 ./tasks lint "- [ ] Buy milk"
 ./tasks kanban --by project --project Uniwersytet
 ./tasks calendar --month 2026-12
-./tasks settings init --preset beautytasks
+./tasks settings init --preset legacy
 ./tasks mcp
 ```
 

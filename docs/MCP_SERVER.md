@@ -2,9 +2,9 @@
 
 `tasks mcp` starts a stdio JSON-RPC 2.0 server that exposes the vault to MCP
 clients (agents, editors, IDEs). The implementation lives in
-`:cli` under `dev.taskforge.cli.mcp` (`McpServer.kt`, `McpToolCatalog.kt`).
+`:cli` under `dev.taskutil.cli.mcp` (`McpServer.kt`, `McpToolCatalog.kt`).
 
-- Server name: `taskutil-obsidian`
+- Server name: `taskutil`
 - Server version: `3.1.2`
 - MCP protocol version: `2024-11-05`
 - Transport: newline-delimited JSON-RPC over stdin/stdout
@@ -17,17 +17,17 @@ Any MCP client that supports stdio servers can launch it. Example:
 ```json
 {
   "mcpServers": {
-    "taskforge": {
+    "taskutil": {
       "command": "/home/sisyphus/Projects/tasks/tasks",
       "args": ["mcp"],
-      "env": { "TASKFORGE_VAULT": "/home/sisyphus/Storage-Syncthing/obsidian/MyVault" }
+      "env": { "TASKUTIL_VAULT": "/path/to/vault" }
     }
   }
 }
 ```
 
 The vault is resolved with the same rules as the CLI (see
-[CLI.md](CLI.md#vault-resolution-order)); set `TASKFORGE_VAULT` or pass
+[CLI.md](CLI.md#vault-resolution-order)); set `TASKUTIL_VAULT` or pass
 `--vault` before `mcp` if the default path is not the vault you want.
 
 ## Transport details
@@ -55,10 +55,10 @@ The vault is resolved with the same rules as the CLI (see
 
 | URI | Name | Content |
 |---|---|---|
-| `taskforge://dialect` | Vault Dialect Contract | Resolved dialect JSON |
-| `taskforge://spaces` | Saved Spaces | Saved space definitions |
-| `taskforge://summary/today` | Today's Tasks Summary | Today's task summary |
-| `taskforge://projects` | Obsidian Vault Projects | Projects and areas |
+| `taskutil://dialect` | Vault Dialect Contract | Resolved dialect JSON |
+| `taskutil://spaces` | Saved Spaces | Saved space definitions |
+| `taskutil://summary/today` | Today's Tasks Summary | Today's task summary |
+| `taskutil://projects` | Vault Projects | Projects and areas |
 
 All resources have `mimeType: application/json`. Unknown URIs return an
 invalid-params error.
@@ -78,7 +78,7 @@ mirrors it.
 | `create_task` | Alias of `add_task` with a narrower schema (`title`, `quickExpression`, `due`, `scheduled`, `priority`, `project`, `parent`, `recurrence`, `reminder`, `description`, `inlineFile`) | none |
 
 `upsert: true` requires `id`. Results include a `deeplink` of the form
-`taskforge:///task/<stableId or id>`.
+`taskutil:///task/<stableId or id>`.
 
 ### Reading
 
@@ -160,7 +160,7 @@ digest-guarded optimistic concurrency; see
 | `normalize_references` | `dry_run` | none |
 | `doctor` | none | none |
 | `list_properties` | none | none |
-| `set_property` | `key`, `type` (`text\|number\|boolean\|date\|list`, default `text`), `options[]`, `scope` (`all\|tasknotes\|inline`, default `all`) | `key` ✓ |
+| `set_property` | `key`, `type` (`text\|number\|boolean\|date\|list`, default `text`), `options[]`, `scope` (`all\|yaml\|inline`, default `all`) | `key` ✓ |
 | `move_property` | `key`, `before`, `after` | `key` ✓ |
 | `delete_property` | `key` | `key` ✓ |
 | `get_dialect` | none | none |
@@ -187,7 +187,7 @@ digest-guarded optimistic concurrency; see
 
 | Tool | Parameters | Required |
 |---|---|---|
-| `init_vault_settings` | `preset` (`auto\|taskforge\|beautytasks`) | none |
+| `init_vault_settings` | `preset` (`auto\|taskutil\|legacy`) | none |
 | `list_projects` | none | none |
 | `get_calendar_agenda` | `startDate`, `endDate` (`YYYY-MM-DD`; default today .. today+6) | none |
 | `get_kanban` | `groupBy` (`status\|project\|priority\|tag\|due`), `project` | none |
@@ -217,7 +217,7 @@ JSON-RPC-level errors:
 | `-32600` | Missing `method` with a non-null `id` |
 | `-32602` | Invalid params (missing tool name, unknown method or resource URI) |
 | `-32603` | Unexpected exception during dispatch |
-| `-32000` | `TaskForgeException` escaping dispatch (e.g. vault/config errors while reading a resource) |
+| `-32000` | `TaskUtilException` escaping dispatch (e.g. vault/config errors while reading a resource) |
 
 Tool-level failures are reported inside a successful JSON-RPC response as:
 

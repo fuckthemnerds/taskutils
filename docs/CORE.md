@@ -2,14 +2,14 @@
 
 `core` is the shared Kotlin/JVM library used by the CLI/MCP server and the
 Android app. It owns the vault model, configuration, parsers, query engine,
-services, and storage abstraction. Package root: `dev.taskforge.core`.
+services, and storage abstraction. Package root: `dev.taskutil.core`.
 Java/JVM target: 17. Dependencies: `kotlinx-serialization-json`,
 `kotlinx-coroutines-core`.
 
 ## Source map
 
 ```text
-core/src/main/kotlin/dev/taskforge/core/
+core/src/main/kotlin/dev/taskutil/core/
 ├── config/
 │   ├── VaultSettings.kt        settings.json model + codec
 │   ├── VaultDialect.kt        normalized syntax contract + presets
@@ -20,7 +20,7 @@ core/src/main/kotlin/dev/taskforge/core/
 │   ├── TaskMutation.kt        request DTOs, filters, smart views, kanban, agenda
 │   ├── RecurrenceRule.kt      RRULE/emoji parsing and next-occurrence math
 │   ├── ProjectItem.kt         project/area entity
-│   └── TaskForgeError.kt      ErrorCode + TaskForgeException
+│   └── TaskUtilError.kt      ErrorCode + TaskUtilException
 ├── parser/
 │   ├── FrontmatterDocument.kt line-preserving YAML frontmatter editing
 │   ├── YamlTaskCodec.kt       YAML task-note parse/create/mutate
@@ -62,13 +62,13 @@ The central entity. Identity is `id` (corpus id) plus optional `stableId`
 sealed class TaskSource { abstract val relativePath: String
   data class YamlFile(override val relativePath: String) : TaskSource()
   data class InlineLine(override val relativePath: String, val lineNumber: Int,
-      val rawLine: String, val formatStyle: InlineFormatStyle = DATAVIEW,
+      val rawLine: String, val formatStyle: InlineFormatStyle = BRACKET,
       val indentSpaces: Int = 0) : TaskSource()
 }
 ```
 
 Computed properties: `isYaml`, `isInline`,
-`deeplink = "taskforge:///task/${stableId ?: id}"`,
+`deeplink = "taskutil:///task/${stableId ?: id}"`,
 `happensDate` (earliest of start/scheduled/due), `effectiveProjects`.
 `computeContentHash(raw)` returns the first 8 bytes of SHA-256 as 16 hex chars.
 
@@ -80,7 +80,7 @@ Computed properties: `isYaml`, `isInline`,
 - `TaskPriority` (6 values): `HIGHEST` (rank 5, 🔺), `HIGH` (4, ⏫),
   `MEDIUM` (3, 🔼), `NONE` (2), `LOW` (1, 🔽), `LOWEST` (0, ⏬).
 - `OnCompletionAction`: `KEEP`, `ARCHIVE`, `DELETE`.
-- `InlineFormatStyle`: `EMOJI`, `DATAVIEW`.
+- `InlineFormatStyle`: `EMOJI`, `BRACKET`.
 
 ### Recurrence
 
@@ -97,7 +97,7 @@ rule.nextOccurrence(LocalDate.now())
 ### Errors
 
 `ErrorCode` maps to a wire code and a CLI exit code (see
-[CLI.md](CLI.md#exit-codes)). `TaskForgeException(code, message, hint, details)`
+[CLI.md](CLI.md#exit-codes)). `TaskUtilException(code, message, hint, details)`
 is thrown for all domain failures. Reads degrade gracefully (corrupt optional
 files are skipped), while mutations fail fast; config corruption is surfaced as
 `SettingsHealth.Quarantined` and blocks writes only.
@@ -108,7 +108,7 @@ files are skipped), while mutations fail fast; config corruption is surfaced as
 `taskutil/Settings/` (see [VAULT_FORMAT.md](VAULT_FORMAT.md)):
 
 ```kotlin
-suspend fun loadState(hasBeautyTasksFolderHint: Boolean? = null): LoadedVaultConfig
+suspend fun loadState(hasLegacyFolderHint: Boolean? = null): LoadedVaultConfig
 suspend fun initializeVaultSettings(preset: String? = null): LoadedVaultConfig
 suspend fun saveSettings(settings: VaultSettings)
 suspend fun saveSpace(space: SpaceDefinition): SpaceDefinition
@@ -123,7 +123,7 @@ suspend fun regenerateAgentFiles(settings, dialect, spaces)
 `Healthy` or `Quarantined(filePath, reason)`.
 
 `VaultDialect.fromSettings(settings, settingsPresentOnDisk)` resolves the
-preset (`taskforge` or `beautytasks`), inline write format, field names, status
+preset (`taskutil` or `legacy`), inline write format, field names, status
 write values, archive behavior, and new-task defaults. `dialect.json` is an
 output contract and is never read back for behavior (only its quarantine marker
 is inspected).
@@ -331,9 +331,9 @@ interface VaultStorageAdapter {
 
 `VaultFileEntry(relativePath, lastModifiedMillis, sizeBytes)`.
 
-Ignored root directories: `.obsidian`, `.trash`, `.git`, `.omo`, `.typst`,
-`.taskforge`, `Attachments`, `Templates`. Sync-conflict filenames and
-`taskutil/Settings`/`TaskForge/Settings` are also skipped during scanning.
+Ignored root directories: the vault editor's configuration folder, `.trash`, `.git`, `.omo`, `.typst`,
+`.taskutil`, `Attachments`, `Templates`. Sync-conflict filenames and
+`taskutil/Settings`/`TaskUtil/Settings` are also skipped during scanning.
 
 `NioVaultStorageAdapter(vaultRoot: Path)` is the desktop implementation:
 UTF-8 reads, atomic writes (temp file + `ATOMIC_MOVE`), and path-escape
@@ -347,6 +347,6 @@ protection that rejects anything resolving outside the vault root. Android uses
 | `config/ConfigAndSpacesTest.kt` | Settings decode/round-trip with unknown keys, ARGB colors, vault init, generated files, quarantine, space tombstones |
 | `parser/YamlAndInlineCodecTest.kt` | Legacy YAML round-trip with calendar keys and logbook, project/area parsing, emoji + bracket-field mutation, quick capture tokens, new-task defaults, time ranges |
 | `query/QueryDslTest.kt` | Boolean logic, date ranges, accent folding, hierarchy, dependencies, typed props, error codes |
-| `service/VaultTaskServiceTest.kt` | Scanning YAML/inline tasks and projects, `.obsidian` exclusion, recurring YAML and inline completion, kanban boards, calendar agenda, write-target rejection, space grouping |
+| `service/VaultTaskServiceTest.kt` | Scanning YAML/inline tasks and projects, editor-configuration-folder exclusion, recurring YAML and inline completion, kanban boards, calendar agenda, write-target rejection, space grouping |
 
 Run them with `scripts/nix-gradle.sh :core:test`.

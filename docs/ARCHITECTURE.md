@@ -1,6 +1,6 @@
 # Architecture
 
-TaskForge is a local-first task manager that treats an Obsidian vault as the
+TaskUtil is a local-first task manager that treats a markdown vault as the
 source of truth. Multiple front ends read and write the same markdown files;
 nothing depends on a server or database.
 
@@ -8,7 +8,7 @@ nothing depends on a server or database.
 
 ```text
                     ┌─────────────────────────────┐
-                    │        Obsidian vault        │
+                    │        Markdown vault        │
                     │  markdown, YAML frontmatter, │
                     │  taskutil/Settings/*.json    │
                     └──────────────┬──────────────┘
@@ -16,8 +16,8 @@ nothing depends on a server or database.
                  ┌─────────────────┼──────────────────┐
                  │                 │                  │
         ┌────────▼───────┐ ┌───────▼────────┐ ┌───────▼────────────┐
-        │  :core library  │ │ Obsidian plugin │ │  Android app       │
-        │  Kotlin/JVM     │ │  TaskUtil (JS)  │ │  Tasker (Compose)  │
+        │  :core library  │ │   Editor plugin  │ │  Android app       │
+        │  Kotlin/JVM     │ │  TaskUtil (JS)  │ │  TaskUtil (Compose)  │
         └───┬────────┬────┘ └─────────────────┘ └────────────────────┘
             │        │
    ┌────────▼───┐ ┌──▼──────────────┐
@@ -32,22 +32,19 @@ nothing depends on a server or database.
 - **`:cli`** provides the `tasks` command and the stdio MCP server.
 - **`:androidApp`** is the native companion app, using SAF storage instead of
   java.nio.
-- **`obsidian-plugin/`** is an independent JavaScript plugin that edits the
+- **`plugin/`** is an independent JavaScript plugin that edits the
   same vault files directly. It shares the file formats but not the code.
 
 ## Naming
 
-The project uses several names, which can be confusing:
+The project has one name: **TaskUtil**.
 
 | Name | Where it appears |
 |---|---|
-| **TaskForge** | Kotlin package `dev.taskforge`, docs, vault settings legacy path |
-| **TaskUtil** | Obsidian plugin, MCP server identity `taskutil-obsidian`, `taskutil/Settings/` |
-| **Tasker** | Android app display name and UI style guide |
+| **TaskUtil** | Kotlin package `dev.taskutil`, docs, Android app, editor plugin, MCP server identity `taskutil`, `taskutil/Settings/` |
 | **tasks** | Gradle root project and CLI binary name |
 
-They all refer to the same product family. Vault directories are `taskutil/`
-for current settings and `BeautyTasks/` for the legacy format.
+Vault directories are `taskutil/` for current settings and `Legacy/` for the legacy format.
 
 ## Data flow
 
@@ -66,10 +63,10 @@ for current settings and `BeautyTasks/` for the legacy format.
 
 ## Design principles
 
-- **The vault is the database.** Files stay readable and editable in Obsidian.
+- **The vault is the database.** Files stay readable and editable in any markdown editor.
   No sidecar index is required.
 - **Dialect, not hardcoded format.** `VaultDialect` normalizes settings into a
-  syntax contract. TaskForge and legacy layouts are both supported.
+  syntax contract. TaskUtil and legacy layouts are both supported.
 - **Preserve user content.** Frontmatter editing keeps unknown keys, comments,
   and ordering; inline edits replace only the targeted line.
 - **Optimistic concurrency.** Task updates accept `ifHash`; note edits use
@@ -86,7 +83,7 @@ for current settings and `BeautyTasks/` for the legacy format.
 | `:core` | [CORE.md](CORE.md) | Models, config, parsers, query, services, storage |
 | `:cli` | [CLI.md](CLI.md), [MCP_SERVER.md](MCP_SERVER.md) | `tasks` command, MCP server |
 | `:androidApp` | [ANDROID_APP.md](ANDROID_APP.md) | Android companion app |
-| `obsidian-plugin` | [OBSIDIAN_PLUGIN.md](OBSIDIAN_PLUGIN.md) | Independent Obsidian plugin |
+| `plugin` | [PLUGIN.md](PLUGIN.md) | Independent editor plugin |
 
 Supporting documents: [VAULT_FORMAT.md](VAULT_FORMAT.md),
 [QUERY_DSL.md](QUERY_DSL.md), [DEVELOPMENT.md](DEVELOPMENT.md),
@@ -106,7 +103,7 @@ Both expose the same suspend API:
 
 ## Error model
 
-`TaskForgeException` carries an `ErrorCode` with a wire code and CLI exit code.
+`TaskUtilException` carries an `ErrorCode` with a wire code and CLI exit code.
 The CLI, MCP server, and Android app each translate it into their own surface:
 stderr/JSON envelopes, `isError` tool results, or UI messages.
 
@@ -120,6 +117,6 @@ stderr/JSON envelopes, `isError` tool results, or UI messages.
 | [VAULT_FORMAT.md](VAULT_FORMAT.md) | Anyone reading or editing vault files |
 | [CORE.md](CORE.md) | Kotlin contributors |
 | [ANDROID_APP.md](ANDROID_APP.md) | Android contributors |
-| [OBSIDIAN_PLUGIN.md](OBSIDIAN_PLUGIN.md) | Plugin users and contributors |
+| [PLUGIN.md](PLUGIN.md) | Plugin users and contributors |
 | [DEVELOPMENT.md](DEVELOPMENT.md) | Builders and testers |
 | [STYLE_GUIDE.md](STYLE_GUIDE.md) | Android UI contributors |

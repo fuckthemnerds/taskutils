@@ -1,5 +1,5 @@
 {
-  description = "Obsidian TaskForge clone: shared Kotlin core, CLI/MCP server, and native Android app";
+  description = "TaskUtil: shared Kotlin core, CLI/MCP server, and native Android app";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
@@ -170,13 +170,13 @@
           '';
 
           meta = {
-            description = "TaskUtil CLI & MCP server for Obsidian vault tasks";
+            description = "TaskUtil CLI & MCP server for vault tasks";
             mainProgram = "tasks";
             license = pkgs.lib.licenses.gpl2Plus;
           };
         });
 
-      # Prebuilt release fallback (mirrors rsvp-reader): once
+      # Prebuilt release fallback: once
       # scripts/build-release.mjs has built a tarball and written its hash
       # into nix/release.json, the default package fetches that tarball
       # from the GitHub Release instead of building from source. Empty

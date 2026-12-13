@@ -8,12 +8,12 @@ plugins {
 }
 
 android {
-    namespace = "dev.taskforge.android"
+    namespace = "dev.taskutil.android"
     compileSdk = 35
     buildToolsVersion = "35.0.0"
 
     defaultConfig {
-        applicationId = "dev.taskforge.android"
+        applicationId = "dev.taskutil.android"
         minSdk = 26
         targetSdk = 35
         versionCode = 10000

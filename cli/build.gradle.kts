@@ -18,7 +18,7 @@ kotlin {
 }
 
 application {
-    mainClass.set("dev.taskforge.cli.MainKt")
+    mainClass.set("dev.taskutil.cli.MainKt")
     applicationName = "tasks"
 }
 

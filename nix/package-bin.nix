@@ -47,7 +47,7 @@ in
     '';
 
     meta = {
-      description = "TaskUtil CLI & MCP server for Obsidian vault tasks (prebuilt binary)";
+      description = "TaskUtil CLI & MCP server for vault tasks (prebuilt binary)";
       homepage = "https://github.com/fuckthemnerds/taskutils";
       mainProgram = "tasks";
       license = lib.licenses.gpl2Plus;

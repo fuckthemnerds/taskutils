@@ -1,8 +1,8 @@
 # Query DSL
 
-The TaskForge query language filters tasks in the CLI (`tasks query`), in the
+The TaskUtil query language filters tasks in the CLI (`tasks query`), in the
 MCP server (`query_tasks`), and in the Android app search. The implementation
-lives in `core/src/main/kotlin/dev/taskforge/core/query/`
+lives in `core/src/main/kotlin/dev/taskutil/core/query/`
 (`QueryParser.kt`, `QueryEvaluator.kt`, `QueryAst.kt`).
 
 ## Grammar
@@ -84,7 +84,7 @@ with `usage-error`; unknown tokens are rejected with `invalid-query`.
 | `has-deps` | Boolean: `dependsOn` is non-empty. |
 | `daily-note` | `true`, `false`, `today`, or `!today`; matches `YYYY-MM-DD` note names. |
 | `oncompletion` | `keep`, `delete`, or `archive`. |
-| `source` | `inline`, `tasknotes`, or `yaml` (`tasknotes` and `yaml` both mean YAML file). |
+| `source` | `inline` or `yaml` (YAML file). |
 | `prop`, `note-prop` | Typed property expression over task props / note frontmatter props. |
 | `id`, `stable_id` | Exact or prefix match. `!` negates. |
 | `action-item` | Boolean: task is linked to a meeting. |

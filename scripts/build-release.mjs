@@ -56,8 +56,8 @@ const checkEq = (label, val) => {
     process.exit(1);
   }
 };
-const manifest = JSON.parse(fs.readFileSync(path.join(root, "obsidian-plugin/manifest.json"), "utf8"));
-checkEq("obsidian-plugin/manifest.json", manifest.version);
+const manifest = JSON.parse(fs.readFileSync(path.join(root, "plugin/manifest.json"), "utf8"));
+checkEq("plugin/manifest.json", manifest.version);
 const releasePath = path.join(root, "nix/release.json");
 const releaseJson = JSON.parse(fs.readFileSync(releasePath, "utf8"));
 checkEq("nix/release.json", releaseJson.version);

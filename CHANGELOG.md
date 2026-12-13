@@ -3,9 +3,31 @@
 All notable changes to TaskUtil are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com), and versions follow
 [Semantic Versioning](https://semver.org). The single release version lives
-in `androidApp/build.gradle.kts` (`versionName`/`versionCode`), the Obsidian
+in `androidApp/build.gradle.kts` (`versionName`/`versionCode`), the editor
 plugin `manifest.json`, and `nix/release.json`; bump it with
 `node scripts/bump-version.mjs <semver> <versionCode>`.
+
+## [Unreleased]
+
+### Changed
+
+- **One name everywhere: TaskUtil.** The package is now
+  `dev.taskutil`, the vault environment variable is `TASKUTIL_VAULT`,
+  deep links use `taskutil://`, vault folders are `taskutil/` (current)
+  and `Legacy/` (legacy preset), the editor plugin lives in
+  `plugin/` with id `taskutil`, and the Android preferences store is
+  `taskutil_prefs`. Documentation no longer names other projects outside
+  the README References section.
+
+### Compatibility
+
+- Pre-rename names are still accepted silently in code (not documented):
+  the `TASKFORGE_VAULT` environment variable, `taskforge`/`beautytasks`
+  preset names, legacy inline-format values, `source:tasknotes` queries,
+  the `BeautyTasks/` folder, pre-rename `settings.json` keys, and the
+  previous `TaskForge/Settings/settings.json` path.
+- Android preferences move to the new `taskutil_prefs` store, so
+  existing installs start from defaults.
 
 ## [1.0.0] - 2026-12-13
 

@@ -1,7 +1,7 @@
-# TaskForge
+# TaskUtil
 
-Local-first task management for Obsidian vaults: a shared Kotlin core, a
-CLI + MCP server, a native Android companion app, and an Obsidian plugin. The
+Local-first task management for markdown vaults: a shared Kotlin core, a
+CLI + MCP server, a native Android companion app, and an editor plugin. The
 vault (plain markdown and JSON) is the source of truth; no server or database is
 involved.
 
@@ -11,11 +11,11 @@ involved.
 |---|---|
 | [`core/`](core) | Kotlin library: vault config, task models, YAML and inline codecs, query DSL, services, storage abstraction |
 | [`cli/`](cli) | `tasks` CLI and stdio JSON-RPC MCP server with 53 tools |
-| [`androidApp/`](androidApp) | Android app ("Tasker"): Jetpack Compose, SAF vault access, reminders, widgets, calendar sync |
-| [`obsidian-plugin/`](obsidian-plugin) | Standalone Obsidian plugin ("TaskUtil") with list, Kanban, and calendar views |
+| [`androidApp/`](androidApp) | Android app ("TaskUtil"): Jetpack Compose, SAF vault access, reminders, widgets, calendar sync |
+| [`plugin/`](plugin) | Standalone editor plugin ("TaskUtil") with list, Kanban, and calendar views |
 
-Supported vault dialects: TaskForge/TaskUtil (`taskutil/Settings/`) and the legacy
-preset (`BeautyTasks/`). Task files can be YAML frontmatter notes or
+Supported vault dialects: TaskUtil/TaskUtil (`taskutil/Settings/`) and the legacy
+preset (`Legacy/`). Task files can be YAML frontmatter notes or
 inline markdown checkboxes (bracket fields `[key:: value]` or emoji).
 
 ## Documentation
@@ -29,7 +29,7 @@ inline markdown checkboxes (bracket fields `[key:: value]` or emoji).
 | [docs/VAULT_FORMAT.md](docs/VAULT_FORMAT.md) | settings.json, spaces, task file formats, quick capture grammar |
 | [docs/CORE.md](docs/CORE.md) | Core library APIs and internals |
 | [docs/ANDROID_APP.md](docs/ANDROID_APP.md) | Android app architecture and features |
-| [docs/OBSIDIAN_PLUGIN.md](docs/OBSIDIAN_PLUGIN.md) | Plugin install, views, settings, file format |
+| [docs/PLUGIN.md](docs/PLUGIN.md) | Plugin install, views, settings, file format |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Build, test, toolchain, artifacts |
 | [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md) | Android UI design system (Gray 100) |
 | [CHANGELOG.md](CHANGELOG.md) | Release history |
@@ -63,7 +63,7 @@ See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for prerequisites and details.
 
 ## CLI examples
 
-The vault is resolved from `--vault`, then `TASKFORGE_VAULT`, then the default
+The vault is resolved from `--vault`, then `TASKUTIL_VAULT`, then the default
 vault path, then the working directory.
 
 ```bash
@@ -95,4 +95,3 @@ Full reference: [docs/CLI.md](docs/CLI.md). Query syntax:
 GPL-2.0-or-later (see [LICENSE](LICENSE)). The bundled iA Writer Quattro
 font is under the SIL Open Font License (see
 [docs/licenses/iAWriterQuattro-OFL.txt](docs/licenses/iAWriterQuattro-OFL.txt)).
-- **rsvp-reader** – the Carbon-aesthetic reference behind the Android style guide.

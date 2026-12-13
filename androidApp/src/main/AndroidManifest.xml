@@ -29,7 +29,7 @@
         android:label="@string/app_name"
         android:roundIcon="@mipmap/ic_launcher"
         android:supportsRtl="true"
-        android:theme="@style/Theme.TaskForge">
+        android:theme="@style/Theme.TaskUtil">
 
         <activity
             android:name=".MainActivity"
@@ -44,7 +44,7 @@
                 <action android:name="android.intent.action.VIEW" />
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
-                <data android:scheme="taskforge" />
+                <data android:scheme="taskutil" />
             </intent-filter>
             <meta-data
                 android:name="android.app.shortcuts"
@@ -56,7 +56,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTop"
-            android:theme="@style/Theme.TaskForge.Translucent">
+            android:theme="@style/Theme.TaskUtil.Translucent">
             <intent-filter>
                 <action android:name="android.intent.action.SEND" />
                 <category android:name="android.intent.category.DEFAULT" />
@@ -81,7 +81,7 @@
         </service>
 
         <receiver
-            android:name=".widget.TaskForgeWidgetProvider"
+            android:name=".widget.TaskUtilWidgetProvider"
             android:exported="false"
             android:label="@string/widget_tasks_label">
             <intent-filter>
@@ -89,11 +89,11 @@
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"
-                android:resource="@xml/taskforge_widget_info" />
+                android:resource="@xml/taskutil_widget_info" />
         </receiver>
 
         <service
-            android:name=".widget.TaskForgeWidgetService"
+            android:name=".widget.TaskUtilWidgetService"
             android:exported="false"
             android:permission="android.permission.BIND_REMOTEVIEWS" />
 

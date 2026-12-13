@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Bump the single release version everywhere it lives:
 //   - androidApp/build.gradle.kts (versionName + versionCode)
-//   - obsidian-plugin/manifest.json (version)
+//   - plugin/manifest.json (version)
 //   - nix/release.json (version; per-system hashes are cleared - the new
 //     version has no published tarballs yet, scripts/build-release.mjs
 //     fills them in)
@@ -43,8 +43,8 @@ updatedGradle = updatedGradle.replace(
 );
 fs.writeFileSync(gradlePath, updatedGradle);
 
-// --- Obsidian plugin manifest ---
-const manifestPath = path.join(root, "obsidian-plugin/manifest.json");
+// --- Editor plugin manifest ---
+const manifestPath = path.join(root, "plugin/manifest.json");
 const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 manifest.version = version;
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
@@ -61,5 +61,5 @@ if (hadHashes) {
 }
 
 console.log(
-  `Updated version to ${version} (versionCode ${versionCode}) in androidApp/build.gradle.kts, obsidian-plugin/manifest.json, and nix/release.json`,
+  `Updated version to ${version} (versionCode ${versionCode}) in androidApp/build.gradle.kts, plugin/manifest.json, and nix/release.json`,
 );

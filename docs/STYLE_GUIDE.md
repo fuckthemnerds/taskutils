@@ -1,6 +1,6 @@
-# Tasker (TaskForge) — Android UI Style Guide
+# TaskUtil — Android UI Style Guide
 
-This document defines the visual design system for the **Tasker** Android companion app (`:androidApp`). It follows the **Gray 100 Dark Theme** design language, adapted for native Jetpack Compose and Android system surfaces.
+This document defines the visual design system for the **TaskUtil** Android companion app (`:androidApp`). It follows the **Gray 100 Dark Theme** design language, adapted for native Jetpack Compose and Android system surfaces.
 
 ---
 
@@ -15,7 +15,7 @@ This document defines the visual design system for the **Tasker** Android compan
 
 ## 2. Color Tokens (Gray 100)
 
-| CSS Token | `CarbonTokens` Constant | Hex | M3 `ColorScheme` Mapping | Usage |
+| CSS Token | `UiTokens` Constant | Hex | M3 `ColorScheme` Mapping | Usage |
 |---|---|---|---|---|
 | `--cds-background` | `Background` | `#161616` | `background` | Root app canvas, scaffold background, modal content backdrop |
 | `--cds-background-hover` | `BackgroundHover` | `#262626` | — | Hover/pressed state on root background |
@@ -53,7 +53,7 @@ This document defines the visual design system for the **Tasker** Android compan
 ## 3. Typography & Type Scale
 
 - **Primary UI Font**: **iA Writer Quattro** (`ia_writer_quattro_regular.ttf`, `ia_writer_quattro_italic.ttf`, SIL OFL 1.1 in `docs/licenses/iAWriterQuattro-OFL.txt`).
-- **Monospace Metadata Font**: `FontFamily.Monospace` with `fontFeatureSettings = "tnum"` (tabular numerals) via `CarbonMonoStyle` for counts, dates, times, slugs, durations, and status badges.
+- **Monospace Metadata Font**: `FontFamily.Monospace` with `fontFeatureSettings = "tnum"` (tabular numerals) via `UiMonoStyle` for counts, dates, times, slugs, durations, and status badges.
 - **Tracked Uppercase Labels**: Section headers, modal eyebrows, and group titles use uppercase text with `letterSpacing = 0.6.sp`–`0.8.sp` and `FontWeight.SemiBold`.
 
 | Role | Font Family | Size | Line Height | Weight | Letter Spacing |
@@ -68,13 +68,13 @@ This document defines the visual design system for the **Tasker** Android compan
 | `labelLarge` | iA Writer Quattro | `14.sp` | `18.sp` | Medium (500) | `0.1.sp` |
 | `labelMedium` | iA Writer Quattro | `12.sp` | `16.sp` | Medium (500) | `0.32.sp` |
 | `labelSmall` | iA Writer Quattro | `11.sp` | `14.sp` | Medium (500) | `0.4.sp` |
-| `CarbonMonoStyle` | Monospace (`tnum`) | `11.sp`–`12.sp` | `15.sp` | Medium (500) | `0.2.sp` |
+| `UiMonoStyle` | Monospace (`tnum`) | `11.sp`–`12.sp` | `15.sp` | Medium (500) | `0.2.sp` |
 
 ---
 
 ## 4. Spacing Scale (2x Grid)
 
-All layout padding, gaps, and element dimensions derive from the spacing tokens (`CarbonTokens.Spacing01` .. `Spacing09`):
+All layout padding, gaps, and element dimensions derive from the spacing tokens (`UiTokens.Spacing01` .. `Spacing09`):
 
 | Token | Value | Typical Usage |
 |---|---|---|
@@ -92,7 +92,7 @@ All layout padding, gaps, and element dimensions derive from the spacing tokens 
 
 ## 5. Shape, Borders & Layering
 
-- **Corner Radius**: `0.dp` (`RectangleShape`) globally via `CarbonShapes`.
+- **Corner Radius**: `0.dp` (`RectangleShape`) globally via `UiShapes`.
 - **Borders**: `1.dp` solid `BorderSubtle` (`#393939`) on all cards, chips, inputs, columns, and dialogs. Active/selected elements switch their border to `Interactive` (`#0F62FE`) or `BorderStrong` (`#8D8D8D`).
 - **Accent Bars**:
   - Task cards: `3.dp` left accent strip (`SupportError` if overdue, `Interactive` if selected, or the project's parsed hex color).
@@ -113,7 +113,7 @@ The design favors **productive motion**—snappy, purposeful transitions with ze
 
 ## 7. Component Specifications
 
-- **UI Shell (`TopAppBar` & `CarbonBottomNavBar`)**: `Layer01` (`#262626`) surface separated from `#161616` content by a `1.dp` `BorderSubtle` divider. `CarbonBottomNavBar` replaces Material 3's pill-shaped `NavigationBarItem` with `0.dp` rectangular tabs (`Layer02` `#393939` active fill, `2.dp` top `Interactive` `#0F62FE` accent bar, `1.dp` vertical dividers).
+- **UI Shell (`TopAppBar` & `UiBottomNavBar`)**: `Layer01` (`#262626`) surface separated from `#161616` content by a `1.dp` `BorderSubtle` divider. `UiBottomNavBar` replaces Material 3's pill-shaped `NavigationBarItem` with `0.dp` rectangular tabs (`Layer02` `#393939` active fill, `2.dp` top `Interactive` `#0F62FE` accent bar, `1.dp` vertical dividers).
 - **Floating Action Button**: `RectangleShape`, `Interactive` (`#0F62FE`) fill, `TextOnColor` (`#FFFFFF`) icon, `0.dp` elevation.
 - **Buttons**:
   - Primary: `Interactive` (`#0F62FE`) fill, `TextOnColor` (`#FFFFFF`), `RectangleShape`.
@@ -121,11 +121,11 @@ The design favors **productive motion**—snappy, purposeful transitions with ze
   - Outlined / Secondary: Transparent or `Layer01` fill, `1.dp` `BorderStrong` (`#8D8D8D`) or `BorderSubtle` (`#393939`) border, `TextPrimary`, `RectangleShape`.
 - **Inputs (`OutlinedTextField`)**: `Field` (`#262626`) container, `BorderSubtle` (`#393939`) unfocused border, `Interactive` (`#0F62FE`) focused border, `SupportError` (`#DA1E28`) error border, `RectangleShape`.
 - **Filter Chips & Metadata Badges**: `RectangleShape`, `Layer01` unselected (`1.dp` `BorderSubtle`), `InfoSurface` (`#0D1F45`) or `LayerActive` (`#4C4C4C`) selected (`1.dp` `Interactive` border). Project color swatches are crisp `8.dp`–`10.dp` squares (`RectangleShape`), not circles.
-- **Filter & Quick Property Pills (`CarbonTogglePill`, `CarbonQuickPropertyPill`, `CarbonDropdownPill`, `CarbonProjectDropdownPill`)**: Uniform `36.dp`-tall inline selector triggers (`RectangleShape`, `0.dp` corners, zero invisible vertical touch-target offset) that open a `CarbonBottomPickerSheet` sliding up from the bottom of the screen (or directly above the soft keyboard) instead of mid-screen popup menus. In Quick Add and Task Editor, `CarbonQuickPropertyPill` renders `+ <Default>` (e.g., `+ To Do`, `+ Priority`, `+ Project`, `+ Due`, `+ Add property`) when at default and renders only the chosen value when modified.
-- **Expand-on-Click Boxed Sections (`CarbonBoxSection`)**: `Background` (`#161616`) inset boxes inside `Layer01` (`#262626`) sheets or screens with `1.dp` `BorderSubtle` borders, uppercase eyebrow header, summary count/state badge, and click-to-expand disclosure chevron so secondary groups stay compact until needed.
-- **Omnibar / Quick Capture Composer**: Unified `Quick Add | Search & Recent` `CarbonQuietTabBar`, bordered composer box with expand-on-click `+ Add description` and live parsed NLP badges, usage-sorted live token suggestions band, compact `+ To Do` / `+ Add property` dropdown pills, and expandable Recent / Matching Tasks box.
+- **Filter & Quick Property Pills (`UiTogglePill`, `UiQuickPropertyPill`, `UiDropdownPill`, `UiProjectDropdownPill`)**: Uniform `36.dp`-tall inline selector triggers (`RectangleShape`, `0.dp` corners, zero invisible vertical touch-target offset) that open a `UiBottomPickerSheet` sliding up from the bottom of the screen (or directly above the soft keyboard) instead of mid-screen popup menus. In Quick Add and Task Editor, `UiQuickPropertyPill` renders `+ <Default>` (e.g., `+ To Do`, `+ Priority`, `+ Project`, `+ Due`, `+ Add property`) when at default and renders only the chosen value when modified.
+- **Expand-on-Click Boxed Sections (`UiBoxSection`)**: `Background` (`#161616`) inset boxes inside `Layer01` (`#262626`) sheets or screens with `1.dp` `BorderSubtle` borders, uppercase eyebrow header, summary count/state badge, and click-to-expand disclosure chevron so secondary groups stay compact until needed.
+- **Omnibar / Quick Capture Composer**: Unified `Quick Add | Search & Recent` `UiQuietTabBar`, bordered composer box with expand-on-click `+ Add description` and live parsed NLP badges, usage-sorted live token suggestions band, compact `+ To Do` / `+ Add property` dropdown pills, and expandable Recent / Matching Tasks box.
 - **Kanban Columns & Cards**: Columns sit on `Layer01` (`#262626`, `1.dp` `BorderSubtle`). Task cards inside columns step up to `Layer02` (`#393939`, `1.dp` `Layer03` `#525252` border) so card boundaries remain crisp without shadows.
-- **Bottom Sheets & Dialogs**: `Layer01` (`#262626`), `RectangleShape`, `CarbonModalDragHandle()` (`32.dp x 2.dp` bar in `BorderStrong`).
+- **Bottom Sheets & Dialogs**: `Layer01` (`#262626`), `RectangleShape`, `UiModalDragHandle()` (`32.dp x 2.dp` bar in `BorderStrong`).
 - **Home Screen Widget & Launcher Icon**:
   - Widget background: `#FF161616` with `1dp` `#FF393939` stroke and `0dp` corner radius.
   - Widget typography: `#FFF4F4F4` primary, `#FFC6C6C6` secondary, `#FF0F62FE` add action, `1dp` `#FF393939` list dividers.
@@ -135,9 +135,9 @@ The design favors **productive motion**—snappy, purposeful transitions with ze
 
 ## 8. Do's & Don'ts
 
-- **Do** use `CarbonTokens` and helpers in `CarbonComponents.kt` for all new UI elements.
-- **Do** use `CarbonMonoStyle` for numeric counts, dates, times, and technical metadata.
-- **Do** separate adjacent dark surfaces with `1.dp` `BorderSubtle` (`#393939`) borders or `CarbonDivider()`.
+- **Do** use `UiTokens` and helpers in `UiComponents.kt` for all new UI elements.
+- **Do** use `UiMonoStyle` for numeric counts, dates, times, and technical metadata.
+- **Do** separate adjacent dark surfaces with `1.dp` `BorderSubtle` (`#393939`) borders or `UiDivider()`.
 - **Don't** use `RoundedCornerShape` or `CircleShape` for UI containers, chips, badges, or swatches.
 - **Don't** re-enable `dynamicDarkColorScheme` / `dynamicLightColorScheme`.
 - **Don't** add elevation shadows (`> 0.dp`) or purple/pastel Material default colors.

@@ -1,23 +1,23 @@
 # Android App
 
-The `:androidApp` module is the native companion app for TaskForge vaults. It is
+The `:androidApp` module is the native companion app for TaskUtil vaults. It is
 a single-Activity Jetpack Compose app that reads and writes the vault through
 `:core`, using either Android's Storage Access Framework or direct filesystem
 access.
 
-- Package: `dev.taskforge.android`
-- App label: **TaskUtil** (`strings.xml`); the in-app top bar reads **TASKER**
+- Package: `dev.taskutil.android`
+- App label: **TaskUtil** (`strings.xml`); the in-app top bar reads **TASKUTIL**
 - Min SDK 26, target/compile SDK 35, version `1.0.0`
 - UI design system: [STYLE_GUIDE.md](STYLE_GUIDE.md)
 
 ## Source map
 
 ```text
-androidApp/src/main/kotlin/dev/taskforge/android/
-├── MainActivity.kt              root activity + TaskForgeApp composable
+androidApp/src/main/kotlin/dev/taskutil/android/
+├── MainActivity.kt              root activity + TaskUtilApp composable
 ├── ShareReceiverActivity.kt     ACTION_SEND target
 ├── ui/
-│   ├── TaskForgeViewModel.kt    state, actions, service lifecycle
+│   ├── TaskUtilViewModel.kt    state, actions, service lifecycle
 │   ├── TasksScreen.kt           list, filters, bulk selection
 │   ├── KanbanScreen.kt         kanban board
 │   ├── ProjectsScreen.kt       projects, tags, contexts, views
@@ -27,8 +27,8 @@ androidApp/src/main/kotlin/dev/taskforge/android/
 │   ├── TaskEditorSheet.kt      full task editor
 │   ├── SpaceEditorSheet.kt     custom space editor
 │   ├── DateTimePickerDialogs.kt
-│   ├── CarbonComponents.kt     Carbon UI kit
-│   └── Theme.kt                Carbon tokens, typography, shapes
+│   ├── UiComponents.kt     Ui UI kit
+│   └── Theme.kt                Ui tokens, typography, shapes
 ├── storage/
 │   ├── SafVaultStorageAdapter.kt
 │   ├── AndroidVaultStorageFactory.kt
@@ -41,10 +41,10 @@ androidApp/src/main/kotlin/dev/taskforge/android/
 │   ├── NotificationActionReceiver.kt
 │   ├── BootCompletedReceiver.kt
 │   └── VaultSyncWorker.kt
-├── calendar/GoogleCalendarSyncManager.kt
+├── calendar/CalendarSyncManager.kt
 ├── widget/
-│   ├── TaskForgeWidgetProvider.kt
-│   ├── TaskForgeWidgetService.kt
+│   ├── TaskUtilWidgetProvider.kt
+│   ├── TaskUtilWidgetService.kt
 │   └── WidgetConfigActivity.kt
 ├── tiles/QuickAddTileService.kt
 └── util/ExternalAppLauncher.kt
@@ -56,20 +56,20 @@ androidApp/src/main/kotlin/dev/taskforge/android/
 
 `MainActivity : ComponentActivity`:
 
-- Owns `TaskForgeViewModel` via `by viewModels()`.
+- Owns `TaskUtilViewModel` via `by viewModels()`.
 - Enables edge-to-edge drawing, creates notification channels, and forwards
   deep links (`intent.data`) to `viewModel.handleDeepLink` in both `onCreate`
   and `onNewIntent`.
-- Sets `TaskForgeTheme { TaskForgeApp(viewModel) }`.
+- Sets `TaskUtilTheme { TaskUtilApp(viewModel) }`.
 
 There is no Navigation Compose. Navigation is derived from
-`TaskForgeUiState` (`activeTab`, `navDepth`, `selectedTaskIds`) with a
-`BackHandler` calling `viewModel.navigateBack()`. The `TaskForgeApp` scaffold
+`TaskUtilUiState` (`activeTab`, `navDepth`, `selectedTaskIds`) with a
+`BackHandler` calling `viewModel.navigateBack()`. The `TaskUtilApp` scaffold
 has:
 
-- `TopAppBar` titled "TASKER" with a rescan action
+- `TopAppBar` titled "TASKUTIL" with a rescan action
 - A rectangular FAB opening Quick Capture (hidden on the Settings tab)
-- `CarbonBottomNavBar` with the four tabs
+- `UiBottomNavBar` with the four tabs
 - Hosts for `QuickCaptureSheet`, `TaskEditorSheet`, and `SpaceEditorSheet`
 - Snackbars for `errorMessage` / `infoMessage`
 - Launchers for notification permission, SAF folder picking, and lifecycle
@@ -79,8 +79,8 @@ Tabs (`AppTab`): `TASKS`, `PROJECTS`, `KANBAN`, `SETTINGS`.
 
 ### ViewModel
 
-`TaskForgeViewModel(application) : AndroidViewModel` exposes one immutable
-`TaskForgeUiState` as a `StateFlow`. The state carries navigation, filters,
+`TaskUtilViewModel(application) : AndroidViewModel` exposes one immutable
+`TaskUtilUiState` as a `StateFlow`. The state carries navigation, filters,
 selection, loaded data (`allTasks`, `filteredTasks`, `taskSections`,
 `projects`, summaries, `spaces`, `properties`, `dialect`, quarantine status,
 `kanbanColumns`, calendars, sync summary), preferences, and loading/error
@@ -97,7 +97,7 @@ Key action groups:
 | Selection | `toggleTaskSelection`, `selectAllFiltered`, `clearSelection`, `bulkCompleteSelected`, `bulkUpdateSelected`, `bulkDeleteSelected` |
 | Mutations | `createTask`, `addSubtask`, `updateTask`, `convertTaskFormat`, `archiveTask`, `deleteTask`, `setTaskStatus`, `toggleComplete`, `saveSpace`, `deleteSpace` |
 | Settings | `updateDefaultCapture`, `updateNotifications`, `markNotificationPermissionPrompted`, `rescheduleReminders`, `sendTestReminder`, `updateDailyBriefing` |
-| Calendar | `refreshAvailableCalendars`, `configureGoogleCalendarSync`, `syncGoogleCalendarNow` |
+| Calendar | `refreshAvailableCalendars`, `configureCalendarSync`, `syncCalendarNow` |
 | Deep links | `handleDeepLink(uri)` |
 
 Refresh pipeline: `service.refresh()` → optional calendar sync →
@@ -129,7 +129,7 @@ URI, direct path, direct-access preference, All-Files permission).
   suggestions, recent/matching-task results, property pills, and Add Task.
 - **Task Editor** – full editing of an existing task: title, status, priority,
   project, schedule/repeat, tags/contexts, subtasks/dependencies, custom
-  properties, log entry, and external actions (open in Obsidian/Google
+  properties, log entry, and external actions (open in editor/device
   Calendar, convert format).
 - **Space Editor** – create/edit a custom space: name, group-by, sort, date
   window, filters, and quick-add defaults.
@@ -138,14 +138,14 @@ URI, direct path, direct-access preference, All-Files permission).
 
 ### Preferences
 
-`VaultPreferences` wraps a Preferences DataStore named `taskforge_prefs`.
+`VaultPreferences` wraps a Preferences DataStore named `taskutil_prefs`.
 `AppPreferencesState` stores:
 
 - `vaultTreeUri`, `vaultDirectPath`, `preferDirectFileAccess`
 - `defaultCaptureInline`, `defaultInlineFile`
 - `notificationsEnabled`, `notificationPermissionPrompted`,
   `dailyBriefingEnabled`, `dailyBriefingHour/Minute`
-- `googleCalendarSyncEnabled`, `selectedGoogleCalendarId/Name`,
+- `calendarSyncEnabled`, `selectedCalendarId/Name`,
   `removeCompletedFromCalendar`
 
 Per-widget configuration (`widget_space_<appWidgetId>`) is stored in the same
@@ -212,34 +212,34 @@ daily briefing when the configured hour matches.
 
 ## Calendar sync
 
-`GoogleCalendarSyncManager` talks to the device calendar through
+`CalendarSyncManager` talks to the device calendar through
 `CalendarContract` (no external calendar API, no OAuth).
 Permissions: `READ_CALENDAR`, `WRITE_CALENDAR`.
 
-- Events carry a `[TaskForge:<taskKey>]` marker in their description.
+- Events carry a `[TaskUtil:<taskKey>]` marker in their description.
 - `taskKey` is the stable id, or `<relativePath>::<title>`.
 - Scheduling prefers `scheduledDate` over `dueDate`.
 - Completed tasks get a `✓ ` title prefix; with `removeCompleted` enabled their
   events are deleted.
-- `GoogleCalendarSyncPlanner.computeActions(...)` decides per task:
+- `CalendarSyncPlanner.computeActions(...)` decides per task:
   `InsertEvent`, `UpdateEvent`, `DeleteEvent`, or `PullFromCalendarToTask`.
   When the remote event changed and the task did not, the calendar wins;
   otherwise the task wins.
 - Sync state is kept in `filesDir/gcal_sync_state.json`.
 - `listWritableCalendars` lists calendars with contributor access or better.
-- `openTaskInGoogleCalendar` opens or inserts an event for a task.
+- `openTaskInCalendar` opens or inserts an event for a task.
 
 ## Home-screen widget
 
-- `TaskForgeWidgetProvider` handles updates, refresh actions, and item clicks
+- `TaskUtilWidgetProvider` handles updates, refresh actions, and item clicks
   (`toggle` completes the task; `open` launches the task deep link). Each
   widget stores a space slug (default `today`), or `__all__`, or
   `project:<name>`.
-- `TaskForgeWidgetService` is a `RemoteViewsService` whose factory lists up to
+- `TaskUtilWidgetService` is a `RemoteViewsService` whose factory lists up to
   40 non-terminal tasks for the widget's view.
 - `WidgetConfigActivity` lets the user pick a space, All Open Tasks, or a
   project when placing the widget.
-- Metadata: `taskforge_widget_info.xml` (3×2 cells, 30-minute update period,
+- Metadata: `taskutil_widget_info.xml` (3×2 cells, 30-minute update period,
   reconfigurable).
 
 ## Share receiver, tile, shortcuts, deep links
@@ -247,11 +247,11 @@ Permissions: `READ_CALENDAR`, `WRITE_CALENDAR`.
 - `ShareReceiverActivity` accepts `ACTION_SEND` (`text/plain`, `text/*`) and
   opens a reduced Quick Capture sheet with the shared text prefilled.
 - `QuickAddTileService` is a quick-settings tile that opens the share receiver.
-- `ExternalAppLauncher` opens a note in Obsidian via
-  `obsidian://open?vault=…&file=…` and resolves the vault name from storage
+- `ExternalAppLauncher` opens a note in the vault editor via its
+  open deep link and resolves the vault name from storage
   preferences.
-- Static shortcuts: new task (`taskforge:///quick-add`), Today
-  (`taskforge:///space/today`), search (`taskforge:///?search=true`).
+- Static shortcuts: new task (`taskutil:///quick-add`), Today
+  (`taskutil:///space/today`), search (`taskutil:///?search=true`).
 - The deep-link router handles `quick-add`, `new-task`, `space/<slug>`,
   `today`, `inbox`, `kanban`, `settings`, `projects`, `project/<name>`,
   `tag/<tag>`, `context/<ctx>`, `task/<ref>` (deferred until the next refresh
@@ -259,11 +259,11 @@ Permissions: `READ_CALENDAR`, `WRITE_CALENDAR`.
 
 ## Design system
 
-`Theme.kt` defines the Gray-100 design tokens (`CarbonTokens`),
-iA Writer Quattro typography (`CarbonTypography`), Blex Mono Nerd Font for
-monospace metadata and glyph icons, zero-radius `CarbonShapes`, and the always
-dark `TaskForgeTheme` (Material You dynamic color is intentionally disabled).
-`CarbonComponents.kt` provides the shared Carbon-styled components: text field
+`Theme.kt` defines the Gray-100 design tokens (`UiTokens`),
+iA Writer Quattro typography (`UiTypography`), Blex Mono Nerd Font for
+monospace metadata and glyph icons, zero-radius `UiShapes`, and the always
+dark `TaskUtilTheme` (Material You dynamic color is intentionally disabled).
+`UiComponents.kt` provides the shared Ui-styled components: text field
 colors, chips, buttons, switches, dividers, badges, box sections, bottom picker
 sheets, dropdown pills, navigation bars, priority/status icons, and the status
 checkbox.
@@ -280,11 +280,11 @@ Components:
 
 | Component | Type | Exported | Notes |
 |---|---|---|---|
-| `.MainActivity` | Activity | yes | Launcher, `taskforge` deep links, shortcuts |
+| `.MainActivity` | Activity | yes | Launcher, `taskutil` deep links, shortcuts |
 | `.ShareReceiverActivity` | Activity | yes | `ACTION_SEND` text |
 | `.tiles.QuickAddTileService` | Service | yes | Quick-settings tile |
-| `.widget.TaskForgeWidgetProvider` | Receiver | no | App widget |
-| `.widget.TaskForgeWidgetService` | Service | no | Remote views |
+| `.widget.TaskUtilWidgetProvider` | Receiver | no | App widget |
+| `.widget.TaskUtilWidgetService` | Service | no | Remote views |
 | `.widget.WidgetConfigActivity` | Activity | yes | Widget configuration |
 | `.notifications.ReminderReceiver` | Receiver | no | Reminder alarms |
 | `.notifications.NotificationActionReceiver` | Receiver | no | Notification actions |
@@ -302,6 +302,6 @@ Unit tests (`:androidApp:testDebugUnitTest`):
 |---|---|
 | `UiLogicTest.kt` | Hex color parsing, overdue count, tree-URI to filesystem path mapping, reminder trigger resolution |
 | `QuickCaptureSuggestionsTest.kt` | Token detection at the cursor, suggestion ranking, insertion text and cursor handling |
-| `GoogleCalendarSyncPlannerTest.kt` | Insert/delete planning, pulling calendar changes back to tasks, completed-title updates vs. deletion |
+| `CalendarSyncPlannerTest.kt` | Insert/delete planning, pulling calendar changes back to tasks, completed-title updates vs. deletion |
 
 There is no `androidTest` source set.

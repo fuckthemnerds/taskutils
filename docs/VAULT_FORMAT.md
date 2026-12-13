@@ -1,6 +1,6 @@
 # Vault Format
 
-This document describes what lives inside a TaskForge vault: configuration
+This document describes what lives inside a TaskUtil vault: configuration
 files, spaces, task file formats, and the quick-capture syntax. The code that
 reads and writes it is in `:core` (see [CORE.md](CORE.md)).
 
@@ -19,10 +19,10 @@ All configuration lives under `taskutil/Settings/`:
 | `taskutil/Settings/parent-cascade.json` | Parent statuses saved during subtask completion |
 | `taskutil/Settings/properties.json` | Custom property definitions |
 
-Legacy settings locations are read as fallbacks: `TaskForge/Settings/settings.json`
-and `.taskforge/settings.json`.
+Legacy settings locations are read as fallbacks: `TaskUtil/Settings/settings.json`
+and `.taskutil/settings.json`.
 
-Default content locations in the TaskForge preset:
+Default content locations in the TaskUtil preset:
 
 | Path | Purpose |
 |---|---|
@@ -32,9 +32,9 @@ Default content locations in the TaskForge preset:
 | `taskutil/Projects/` | Project and area notes |
 | `taskutil/TaskUtil-Archive.md` | Inline archive file |
 
-The legacy preset uses `BeautyTasks/Items/`, `BeautyTasks/Projects/`, and
-`BeautyTasks/Archive/` instead. Both layouts can coexist in one vault; legacy
-folders are read even under the TaskForge preset.
+The legacy preset uses `Legacy/Items/`, `Legacy/Projects/`, and
+`Legacy/Archive/` instead. Both layouts can coexist in one vault; legacy
+folders are read even under the TaskUtil preset.
 
 ## settings.json
 
@@ -55,7 +55,7 @@ are preserved when the file is rewritten. Top-level keys:
   "priorityNames": { },
   "statusNames": { },
   "taskDefaults": { },
-  "taskNotes": { }
+  "yamlNotes": { }
 }
 ```
 
@@ -66,7 +66,7 @@ Important defaults (exact keys):
 - `exclusions.new_tasks_file = "taskutil/TaskUtil.md"`
 - `exclusions.meeting_note_format = "[Meetings/]YYYY-MM-DD {{title}}"`
 - `general.archived_tasks_file = "taskutil/TaskUtil-Archive.md"`
-- `general.inline_task_format = "dataview"` (`"obsidiantasks"`/`"emoji"` selects emoji)
+- `general.inline_task_format = "bracket"` (`"emoji"` selects emoji)
 - `general.complete_parent_with_last_subtask = true`
 - `general.stamp_task_ids = true`
 - `general.tasks_overdue_on_due_date = false`
@@ -74,13 +74,13 @@ Important defaults (exact keys):
 - `notifications.daily_note_format = "YYYY-MM-DD"`
 - `taskDefaults.default_on_completion = "keep"`
 - `taskDefaults.include_created_date_on_new_tasks = true`
-- `taskNotes.task_notes_default_folder = "taskutil"`
-- `taskNotes.task_notes_archive_folder = "taskutil/Archive"`
-- `taskNotes.task_notes_identification_method = "property"`
-- `taskNotes.use_task_notes_as_default = true`
+- `yamlNotes.yaml_notes_default_folder = "taskutil"`
+- `yamlNotes.yaml_notes_archive_folder = "taskutil/Archive"`
+- `yamlNotes.yaml_notes_identification_method = "property"`
+- `yamlNotes.use_yaml_notes_as_default = true`
 
 Field names used when reading and writing task frontmatter are configurable via
-`taskNotes.task_notes_field_*` (`status`, `title`, `priority`, `due`,
+`yamlNotes.yaml_notes_field_*` (`status`, `title`, `priority`, `due`,
 `scheduled`, `completedDate`, `dateCreated`, `dateModified`, `projects`,
 `contexts`, `parent`, `recurrence`, `recurrence_anchor`, `complete_instances`,
 `reminders`).
@@ -189,11 +189,11 @@ Task body.
 
 A note is treated as a task when:
 
-- `taskNotes` is enabled, and
+- `yamlNotes` is enabled, and
 - it is not a project/area (`type: project` or `type: area`), and
 - identification matches (`property` method: the configured property value
   matches, or the note is in the task folder and has the status field; `tag`
-  method: the configured tag is present), or it lives in `BeautyTasks/Items/`
+  method: the configured tag is present), or it lives in `Legacy/Items/`
   with `type: task`.
 
 Known frontmatter fields are mapped to `TaskItem`; every other frontmatter key
@@ -220,7 +220,7 @@ Built-in keys (case-insensitive): `due`, `scheduled`, `start`, `completion`,
 `completed`, `cancelled`, `canceled`, `created`, `priority`, `repeat`,
 `recurrence`, `oncompletion`, `id`, `dependson`, `duration`, `project`,
 `recurrencelimit`, `dueattime`, `scheduledtime`, `starttime`,
-`taskforgepending`, `reminder`. Any other `[key:: value]` becomes a custom
+`taskutilpending`, `reminder`. Any other `[key:: value]` becomes a custom
 property, typed as boolean, number, list, or string. `(key:: value)` brackets
 are accepted too.
 
@@ -283,15 +283,15 @@ everything was consumed.
 
 ## Dialect presets
 
-| Aspect | `taskforge` | `beautytasks` |
+| Aspect | `taskutil` | `legacy` |
 |---|---|---|
-| Task folder | `taskutil` | `BeautyTasks/Items` |
-| Projects folder | `taskutil/Projects` | `BeautyTasks/Projects` |
-| Archive | `taskutil/Archive` | `BeautyTasks/Archive` |
+| Task folder | `taskutil` | `Legacy/Items` |
+| Projects folder | `taskutil/Projects` | `Legacy/Projects` |
+| Archive | `taskutil/Archive` | `Legacy/Archive` |
 | Identification | property `status` | property `type: task` |
 | Parent encoding | projects link | parent field |
 | Status values | `open`, `in-progress`, `on-hold`, ... | `todo`, `in_progress`, `on_hold`, ... |
 | Timestamp fields | `dateCreated`, `completedDate`, `cancelledDate` | `created`, `completed`, `cancelled` |
 
-`tasks settings init --preset auto|taskforge|beautytasks` selects one
+`tasks settings init --preset auto|taskutil|legacy` selects one
 explicitly. With `auto`, an existing legacy layout is detected.

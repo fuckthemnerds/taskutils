@@ -1,9 +1,0 @@
-{
-  "id": "taskutil",
-  "name": "TaskUtil",
-  "version": "1.0.0",
-  "minAppVersion": "1.6.0",
-  "description": "BeautyTasks-inspired task and project manager for Obsidian, synced with TaskUtil Android and CLI.",
-  "author": "TaskUtil",
-  "isDesktopOnly": false
-}

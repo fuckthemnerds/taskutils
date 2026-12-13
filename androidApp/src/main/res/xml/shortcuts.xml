@@ -8,9 +8,9 @@
         android:shortcutShortLabel="@string/shortcut_new_task">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="taskforge:///quick-add"
-            android:targetClass="dev.taskforge.android.MainActivity"
-            android:targetPackage="dev.taskforge.android" />
+            android:data="taskutil:///quick-add"
+            android:targetClass="dev.taskutil.android.MainActivity"
+            android:targetPackage="dev.taskutil.android" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -20,9 +20,9 @@
         android:shortcutShortLabel="@string/shortcut_today">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="taskforge:///space/today"
-            android:targetClass="dev.taskforge.android.MainActivity"
-            android:targetPackage="dev.taskforge.android" />
+            android:data="taskutil:///space/today"
+            android:targetClass="dev.taskutil.android.MainActivity"
+            android:targetPackage="dev.taskutil.android" />
     </shortcut>
     <shortcut
         android:enabled="true"
@@ -32,8 +32,8 @@
         android:shortcutShortLabel="@string/shortcut_search">
         <intent
             android:action="android.intent.action.VIEW"
-            android:data="taskforge:///?search=true"
-            android:targetClass="dev.taskforge.android.MainActivity"
-            android:targetPackage="dev.taskforge.android" />
+            android:data="taskutil:///?search=true"
+            android:targetClass="dev.taskutil.android.MainActivity"
+            android:targetPackage="dev.taskutil.android" />
     </shortcut>
 </shortcuts>
