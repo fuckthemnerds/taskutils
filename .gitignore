@@ -9,3 +9,4 @@ result-*
 release-out/
 *.keystore
 *.jks
+*-release.password

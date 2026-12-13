@@ -159,12 +159,23 @@ release flow:
    ANDROID_KEY_PASSWORD=...       # optional; defaults to the keystore password
    ```
 
-   The production keystore lives outside the repo at
-   `~/.config/tasker/release.keystore`, with its passwords in
-   `~/.config/tasker/release-signing.env` (mode 600) — load that file into
-   the environment to build release APKs. Back both files up off-machine:
-   losing the keystore means existing installs can never be updated in
-   place. Keystore files are gitignored (`*.keystore`, `*.jks`) as a guard.
+   The production keystore lives outside the repo in `~/.ssh`
+   (`tasker-release.keystore` plus `tasker-release.password`, both mode
+   600, alias `tasker`). Feed the build from those files, e.g. in fish:
+
+   ```fish
+   set -x ANDROID_KEYSTORE_PATH ~/.ssh/tasker-release.keystore
+   set -x ANDROID_KEYSTORE_PASSWORD (cat ~/.ssh/tasker-release.password)
+   set -x ANDROID_KEY_ALIAS tasker
+   node scripts/build-release.mjs --android
+   ```
+
+   The recovery copy is in KeePassXC: entry "TaskUtil release keystore"
+   in `~/Storage-Syncthing/keepass/MyDatabase.kdbx` holds the keystore
+   password and the keystore file as an attachment (the database is
+   Syncthing-synced). Losing the keystore means existing installs can
+   never be updated in place. Keystore/password files are gitignored
+   (`*.keystore`, `*.jks`, `*-release.password`) as a guard.
 
    The Gradle build runs with `--no-daemon` so the daemon sees the signing
    env vars, and retries up to 3 times (cold Gradle/Maven downloads
