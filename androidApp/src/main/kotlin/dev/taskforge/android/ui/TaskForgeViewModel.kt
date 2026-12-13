@@ -11,6 +11,7 @@ import dev.taskforge.android.notifications.ReminderScheduler
 import dev.taskforge.android.storage.AndroidVaultStorageFactory
 import dev.taskforge.android.storage.AppPreferencesState
 import dev.taskforge.android.storage.VaultPreferences
+import dev.taskforge.android.storage.VaultSnapshotCache
 import dev.taskforge.android.widget.TaskForgeWidgetProvider
 import dev.taskforge.core.config.CustomPropertyDef
 import dev.taskforge.core.config.DefaultSpaces
@@ -35,11 +36,13 @@ import dev.taskforge.core.service.MetadataBucket
 import dev.taskforge.core.service.TaskQueryEngine
 import dev.taskforge.core.service.VaultSnapshot
 import dev.taskforge.core.service.VaultTaskService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class AppTab(val label: String) {
     TASKS("Tasks"),
@@ -104,6 +107,7 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     private var currentService: VaultTaskService? = null
     private var currentStorageSignature: String? = null
     private var pendingDeepLinkTaskRef: String? = null
+    private var lastRefreshCompletedMillis: Long = 0L
 
     private val _uiState = MutableStateFlow(TaskForgeUiState())
     val uiState: StateFlow<TaskForgeUiState> = _uiState.asStateFlow()
@@ -112,15 +116,49 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
         viewModelScope.launch {
             prefs.stateFlow.collect { prefState ->
                 _uiState.update { it.copy(preferences = prefState) }
-                val sig = "${prefState.vaultTreeUri}|${prefState.vaultDirectPath}|${prefState.preferDirectFileAccess}|${AndroidVaultStorageFactory.hasAllFilesAccess()}"
+                val sig = computeSignature(prefState)
                 if (AndroidVaultStorageFactory.hasVaultConfigured(prefState) && sig != currentStorageSignature) {
-                    connectAndRefresh(prefState)
+                    val cached = withContext(Dispatchers.IO) {
+                        VaultSnapshotCache.load(getApplication(), sig)
+                    }
+                    if (cached != null) {
+                        _uiState.update { state ->
+                            recomputeDerived(
+                                state.copy(
+                                    isLoading = false,
+                                    allTasks = cached.tasks,
+                                    projects = cached.projects,
+                                    spaces = cached.spaces,
+                                    properties = cached.properties,
+                                    dialect = cached.dialect,
+                                    scannedFiles = cached.scannedFiles
+                                )
+                            )
+                        }
+                    }
+                    connectAndRefresh(prefState, silent = cached != null)
                 }
                 if (GoogleCalendarSyncManager.hasCalendarPermissions(getApplication())) {
                     refreshAvailableCalendars()
                 }
             }
         }
+    }
+
+    private fun computeSignature(prefState: AppPreferencesState): String {
+        return "${prefState.vaultTreeUri}|${prefState.vaultDirectPath}|${prefState.preferDirectFileAccess}|${AndroidVaultStorageFactory.hasAllFilesAccess()}"
+    }
+
+    @Synchronized
+    private fun ensureService(prefState: AppPreferencesState = _uiState.value.preferences): VaultTaskService? {
+        if (!AndroidVaultStorageFactory.hasVaultConfigured(prefState)) return null
+        val sig = computeSignature(prefState)
+        if (currentStorageSignature != sig || currentService == null) {
+            val adapter = AndroidVaultStorageFactory.create(getApplication(), prefState) ?: return null
+            currentStorageSignature = sig
+            currentService = VaultTaskService(adapter)
+        }
+        return currentService
     }
 
     fun onVaultSelected(uri: Uri) {
@@ -153,15 +191,29 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
         val snapPrefs = _uiState.value.preferences
         if (!AndroidVaultStorageFactory.hasVaultConfigured(snapPrefs)) return
         viewModelScope.launch {
-            connectAndRefresh(snapPrefs)
+            connectAndRefresh(snapPrefs, silent = false)
+        }
+    }
+
+    fun onAppResumed() {
+        val snapPrefs = _uiState.value.preferences
+        if (!AndroidVaultStorageFactory.hasVaultConfigured(snapPrefs)) return
+        val now = System.currentTimeMillis()
+        if (lastRefreshCompletedMillis > 0L && now - lastRefreshCompletedMillis < 25_000L) {
+            return
+        }
+        viewModelScope.launch {
+            connectAndRefresh(snapPrefs, silent = _uiState.value.allTasks.isNotEmpty())
         }
     }
 
     fun initializeVaultSettings() {
-        val service = currentService ?: return
         viewModelScope.launch {
             runCatching {
-                val snap = service.initializeVaultSettings()
+                val snap = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault folder could not be opened")
+                    service.initializeVaultSettings()
+                }
                 applySnapshotToState(snap)
             }.onFailure { e ->
                 _uiState.update { it.copy(errorMessage = e.message ?: "Failed to initialize settings") }
@@ -169,36 +221,38 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private suspend fun connectAndRefresh(prefState: AppPreferencesState) {
-        _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+    private suspend fun connectAndRefresh(prefState: AppPreferencesState, silent: Boolean = false) {
+        if (!silent) {
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+        }
         runCatching {
-            val sig = "${prefState.vaultTreeUri}|${prefState.vaultDirectPath}|${prefState.preferDirectFileAccess}|${AndroidVaultStorageFactory.hasAllFilesAccess()}"
-            if (currentStorageSignature != sig || currentService == null) {
-                val adapter = AndroidVaultStorageFactory.create(getApplication(), prefState)
-                    ?: error("Vault folder could not be opened")
-                currentStorageSignature = sig
-                currentService = VaultTaskService(adapter)
-            }
-            val service = currentService!!
-            var snapshot = service.refresh()
+            val sig = computeSignature(prefState)
+            val snapshot = withContext(Dispatchers.IO) {
+                val service = ensureService(prefState) ?: error("Vault folder could not be opened")
+                var snap = service.refresh()
 
-            if (prefState.googleCalendarSyncEnabled &&
-                prefState.selectedGoogleCalendarId != null &&
-                GoogleCalendarSyncManager.hasCalendarPermissions(getApplication())
-            ) {
-                val report = GoogleCalendarSyncManager.syncWithVault(
-                    context = getApplication(),
-                    tasks = snapshot.tasks,
-                    calendarId = prefState.selectedGoogleCalendarId,
-                    removeCompleted = prefState.removeCompletedFromCalendar,
-                    service = service
-                )
-                if (report.pulledToVault > 0) {
-                    snapshot = service.refresh()
+                if (prefState.googleCalendarSyncEnabled &&
+                    prefState.selectedGoogleCalendarId != null &&
+                    GoogleCalendarSyncManager.hasCalendarPermissions(getApplication())
+                ) {
+                    val report = GoogleCalendarSyncManager.syncWithVault(
+                        context = getApplication(),
+                        tasks = snap.tasks,
+                        calendarId = prefState.selectedGoogleCalendarId,
+                        removeCompleted = prefState.removeCompletedFromCalendar,
+                        service = service
+                    )
+                    if (report.pulledToVault > 0) {
+                        snap = service.refresh()
+                    }
+                    _uiState.update { it.copy(lastCalendarSyncSummary = report.summary()) }
                 }
-                _uiState.update { it.copy(lastCalendarSyncSummary = report.summary()) }
+                VaultSnapshotCache.save(getApplication(), sig, snap)
+                snap
             }
 
+            lastRefreshCompletedMillis = System.currentTimeMillis()
+            ReminderScheduler.ensurePeriodicSync(getApplication())
             ReminderScheduler.scheduleAll(getApplication(), snapshot.tasks, prefState.notificationsEnabled)
             TaskForgeWidgetProvider.refreshAllWidgets(getApplication())
             applySnapshotToState(snapshot)
@@ -418,15 +472,17 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun bulkCompleteSelected() {
-        val service = currentService ?: return
         val ids = _uiState.value.selectedTaskIds.toList()
         if (ids.isEmpty()) return
         viewModelScope.launch {
             runCatching {
-                for (id in ids) {
-                    runCatching { service.completeTask(id) }
+                val snap = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    for (id in ids) {
+                        runCatching { service.completeTask(id) }
+                    }
+                    service.refresh()
                 }
-                val snap = service.refresh()
                 afterVaultMutation(snap)
                 _uiState.update { it.copy(selectedTaskIds = emptySet()) }
             }.onFailure { e ->
@@ -436,15 +492,17 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun bulkUpdateSelected(mutation: TaskMutation) {
-        val service = currentService ?: return
         val ids = _uiState.value.selectedTaskIds.toList()
         if (ids.isEmpty()) return
         viewModelScope.launch {
             runCatching {
-                for (id in ids) {
-                    runCatching { service.updateTask(id, mutation) }
+                val snap = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    for (id in ids) {
+                        runCatching { service.updateTask(id, mutation) }
+                    }
+                    service.refresh()
                 }
-                val snap = service.refresh()
                 afterVaultMutation(snap)
                 _uiState.update { it.copy(selectedTaskIds = emptySet()) }
             }.onFailure { e ->
@@ -454,15 +512,17 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun bulkDeleteSelected() {
-        val service = currentService ?: return
         val ids = _uiState.value.selectedTaskIds.toList()
         if (ids.isEmpty()) return
         viewModelScope.launch {
             runCatching {
-                for (id in ids) {
-                    runCatching { service.deleteTask(id) }
+                val snap = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    for (id in ids) {
+                        runCatching { service.deleteTask(id) }
+                    }
+                    service.refresh()
                 }
-                val snap = service.refresh()
                 afterVaultMutation(snap)
                 _uiState.update { it.copy(selectedTaskIds = emptySet()) }
             }.onFailure { e ->
@@ -472,13 +532,14 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun saveSpace(space: SpaceDefinition) {
-        val service = currentService ?: return
         viewModelScope.launch {
             runCatching {
-                service.setSpace(space)
-                val snap = service.refresh()
-                applySnapshotToState(snap)
-                TaskForgeWidgetProvider.refreshAllWidgets(getApplication())
+                val snap = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    service.setSpace(space)
+                    service.refresh()
+                }
+                afterVaultMutation(snap)
                 _uiState.update { it.copy(editingSpace = null, showNewSpaceSheet = false, selectedSpaceId = space.slug) }
             }.onFailure { e ->
                 _uiState.update { it.copy(errorMessage = e.message ?: "Failed to save view") }
@@ -487,13 +548,14 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun deleteSpace(slugOrId: String) {
-        val service = currentService ?: return
         viewModelScope.launch {
             runCatching {
-                service.deleteSpace(slugOrId)
-                val snap = service.refresh()
-                applySnapshotToState(snap)
-                TaskForgeWidgetProvider.refreshAllWidgets(getApplication())
+                val snap = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    service.deleteSpace(slugOrId)
+                    service.refresh()
+                }
+                afterVaultMutation(snap)
                 if (_uiState.value.selectedSpaceId == slugOrId) {
                     selectSpace("today")
                 }
@@ -504,13 +566,15 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun createTask(request: NewTaskRequest) {
-        val service = currentService ?: return
         viewModelScope.launch {
             runCatching {
                 val activeSpace = _uiState.value.activeSpace
-                service.createTask(request.copy(spaceId = activeSpace?.slug))
-                val snapshot = service.refresh()
-                afterVaultMutation(snapshot)
+                val (created, snapshot) = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    val c = service.createTask(request.copy(spaceId = activeSpace?.slug))
+                    c to service.refresh()
+                }
+                afterVaultMutation(snapshot, created.id)
                 _uiState.update { it.copy(showQuickCapture = false, quickCaptureInitialText = "") }
             }.onFailure { e ->
                 _uiState.update { it.copy(errorMessage = e.message ?: "Failed to create task") }
@@ -519,7 +583,6 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun addSubtask(parentTask: TaskItem, childTitle: String) {
-        val service = currentService ?: return
         val clean = childTitle.trim()
         if (clean.isEmpty()) return
         viewModelScope.launch {
@@ -530,8 +593,11 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
                     projects = parentTask.effectiveProjects,
                     inlineFileRelativePath = if (parentTask.isInline) parentTask.source.relativePath else null
                 )
-                service.createTask(req)
-                val snapshot = service.refresh()
+                val snapshot = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    service.createTask(req)
+                    service.refresh()
+                }
                 afterVaultMutation(snapshot)
             }.onFailure { e ->
                 _uiState.update { it.copy(errorMessage = e.message ?: "Failed to create subtask") }
@@ -540,12 +606,14 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun updateTask(taskId: String, mutation: TaskMutation) {
-        val service = currentService ?: return
         viewModelScope.launch {
             runCatching {
-                service.updateTask(taskId, mutation)
-                val snapshot = service.refresh()
-                afterVaultMutation(snapshot)
+                val (updated, snapshot) = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    val u = service.updateTask(taskId, mutation)
+                    u to service.refresh()
+                }
+                afterVaultMutation(snapshot, updated.id)
                 _uiState.update { it.copy(editingTask = null) }
             }.onFailure { e ->
                 _uiState.update { it.copy(errorMessage = e.message ?: "Failed to update task") }
@@ -554,11 +622,13 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun convertTaskFormat(taskId: String) {
-        val service = currentService ?: return
         viewModelScope.launch {
             runCatching {
-                val converted = service.convertTask(taskId)
-                val snapshot = service.refresh()
+                val (converted, snapshot) = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    val conv = service.convertTask(taskId)
+                    conv to service.refresh()
+                }
                 afterVaultMutation(snapshot)
                 _uiState.update {
                     it.copy(
@@ -573,11 +643,13 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun archiveTask(taskId: String) {
-        val service = currentService ?: return
         viewModelScope.launch {
             runCatching {
-                service.archiveTask(taskId)
-                val snapshot = service.refresh()
+                val snapshot = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    service.archiveTask(taskId)
+                    service.refresh()
+                }
                 afterVaultMutation(snapshot)
                 _uiState.update { it.copy(editingTask = null) }
             }.onFailure { e ->
@@ -604,11 +676,14 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun deleteTask(taskId: String) {
-        val service = currentService ?: return
         viewModelScope.launch {
             runCatching {
-                service.deleteTask(taskId)
-                val snapshot = service.refresh()
+                val snapshot = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    service.deleteTask(taskId)
+                    service.refresh()
+                }
+                ReminderScheduler.cancelForTask(getApplication(), taskId)
                 afterVaultMutation(snapshot)
                 _uiState.update { it.copy(editingTask = null) }
             }.onFailure { e ->
@@ -617,28 +692,34 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    private suspend fun afterVaultMutation(snapshot: VaultSnapshot) {
+    private suspend fun afterVaultMutation(snapshot: VaultSnapshot, recentlyTouchedTaskId: String? = null) {
         val prefState = _uiState.value.preferences
-        val service = currentService
-        var finalSnapshot = snapshot
-        if (service != null &&
-            prefState.googleCalendarSyncEnabled &&
-            prefState.selectedGoogleCalendarId != null &&
-            GoogleCalendarSyncManager.hasCalendarPermissions(getApplication())
-        ) {
-            val report = GoogleCalendarSyncManager.syncWithVault(
-                context = getApplication(),
-                tasks = snapshot.tasks,
-                calendarId = prefState.selectedGoogleCalendarId,
-                removeCompleted = prefState.removeCompletedFromCalendar,
-                service = service
-            )
-            if (report.pulledToVault > 0) {
-                finalSnapshot = service.refresh()
+        val sig = computeSignature(prefState)
+        val finalSnapshot = withContext(Dispatchers.IO) {
+            val service = currentService
+            var snap = snapshot
+            if (service != null &&
+                prefState.googleCalendarSyncEnabled &&
+                prefState.selectedGoogleCalendarId != null &&
+                GoogleCalendarSyncManager.hasCalendarPermissions(getApplication())
+            ) {
+                val report = GoogleCalendarSyncManager.syncWithVault(
+                    context = getApplication(),
+                    tasks = snapshot.tasks,
+                    calendarId = prefState.selectedGoogleCalendarId,
+                    removeCompleted = prefState.removeCompletedFromCalendar,
+                    service = service
+                )
+                if (report.pulledToVault > 0) {
+                    snap = service.refresh()
+                }
+                _uiState.update { it.copy(lastCalendarSyncSummary = report.summary()) }
             }
-            _uiState.update { it.copy(lastCalendarSyncSummary = report.summary()) }
+            VaultSnapshotCache.save(getApplication(), sig, snap)
+            snap
         }
-        ReminderScheduler.scheduleAll(getApplication(), finalSnapshot.tasks, prefState.notificationsEnabled)
+        lastRefreshCompletedMillis = System.currentTimeMillis()
+        ReminderScheduler.scheduleAll(getApplication(), finalSnapshot.tasks, prefState.notificationsEnabled, recentlyTouchedTaskId)
         TaskForgeWidgetProvider.refreshAllWidgets(getApplication())
         applySnapshotToState(finalSnapshot)
     }
