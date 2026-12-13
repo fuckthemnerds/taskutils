@@ -21,6 +21,7 @@ data class AppPreferencesState(
     val defaultCaptureInline: Boolean = false,
     val defaultInlineFile: String = "taskutil/TaskUtil.md",
     val notificationsEnabled: Boolean = true,
+    val notificationPermissionPrompted: Boolean = false,
     val dailyBriefingEnabled: Boolean = true,
     val dailyBriefingHour: Int = 8,
     val dailyBriefingMinute: Int = 0,
@@ -39,6 +40,7 @@ class VaultPreferences(private val context: Context) {
         val DEFAULT_CAPTURE_INLINE = booleanPreferencesKey("default_capture_inline")
         val DEFAULT_INLINE_FILE = stringPreferencesKey("default_inline_file")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val NOTIFICATION_PERMISSION_PROMPTED = booleanPreferencesKey("notification_permission_prompted")
         val DAILY_BRIEFING_ENABLED = booleanPreferencesKey("daily_briefing_enabled")
         val DAILY_BRIEFING_HOUR = intPreferencesKey("daily_briefing_hour")
         val DAILY_BRIEFING_MINUTE = intPreferencesKey("daily_briefing_minute")
@@ -57,6 +59,7 @@ class VaultPreferences(private val context: Context) {
             defaultCaptureInline = prefs[Keys.DEFAULT_CAPTURE_INLINE] ?: false,
             defaultInlineFile = prefs[Keys.DEFAULT_INLINE_FILE] ?: "taskutil/TaskUtil.md",
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+            notificationPermissionPrompted = prefs[Keys.NOTIFICATION_PERMISSION_PROMPTED] ?: false,
             dailyBriefingEnabled = prefs[Keys.DAILY_BRIEFING_ENABLED] ?: true,
             dailyBriefingHour = prefs[Keys.DAILY_BRIEFING_HOUR] ?: 8,
             dailyBriefingMinute = prefs[Keys.DAILY_BRIEFING_MINUTE] ?: 0,
@@ -103,6 +106,12 @@ class VaultPreferences(private val context: Context) {
     suspend fun setNotificationsEnabled(enabled: Boolean) {
         context.dataStore.edit { prefs ->
             prefs[Keys.NOTIFICATIONS_ENABLED] = enabled
+        }
+    }
+
+    suspend fun setNotificationPermissionPrompted(prompted: Boolean = true) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.NOTIFICATION_PERMISSION_PROMPTED] = prompted
         }
     }
 

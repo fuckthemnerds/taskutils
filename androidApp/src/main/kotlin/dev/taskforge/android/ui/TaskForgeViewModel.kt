@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import dev.taskforge.android.calendar.DeviceGoogleCalendar
 import dev.taskforge.android.calendar.GoogleCalendarSyncManager
+import dev.taskforge.android.notifications.NotificationHelper
 import dev.taskforge.android.notifications.ReminderScheduler
 import dev.taskforge.android.storage.AndroidVaultStorageFactory
 import dev.taskforge.android.storage.AppPreferencesState
@@ -865,9 +866,36 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     fun updateNotifications(enabled: Boolean) {
         viewModelScope.launch {
             prefs.setNotificationsEnabled(enabled)
-            if (enabled) {
-                ReminderScheduler.scheduleAll(getApplication(), _uiState.value.allTasks, true)
+            ReminderScheduler.scheduleAll(getApplication(), _uiState.value.allTasks, enabled)
+        }
+    }
+
+    fun markNotificationPermissionPrompted() {
+        viewModelScope.launch {
+            prefs.setNotificationPermissionPrompted(true)
+        }
+    }
+
+    fun rescheduleReminders() {
+        ReminderScheduler.scheduleAll(
+            getApplication(),
+            _uiState.value.allTasks,
+            _uiState.value.preferences.notificationsEnabled
+        )
+    }
+
+    fun sendTestReminder() {
+        val app = getApplication<Application>()
+        if (!NotificationHelper.hasNotificationPermission(app)) {
+            _uiState.update { it.copy(errorMessage = "Grant Android notification permission first") }
+            return
+        }
+        viewModelScope.launch {
+            if (!_uiState.value.preferences.notificationsEnabled) {
+                prefs.setNotificationsEnabled(true)
             }
+            ReminderScheduler.scheduleTestReminder(app, 5_000L)
+            _uiState.update { it.copy(infoMessage = "Test reminder scheduled — notification will arrive in 5 seconds") }
         }
     }
 
