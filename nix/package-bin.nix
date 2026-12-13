@@ -8,8 +8,8 @@
   release = builtins.fromJSON (builtins.readFile ./release.json);
   system = stdenv.hostPlatform.system;
   archMap = {
-    "x86_64-linux" = "x86_64-linux";
-    "aarch64-linux" = "aarch64-linux";
+    "x86_64-linux" = "x86_64";
+    "aarch64-linux" = "aarch64";
   };
   arch =
     archMap.${system}
@@ -24,7 +24,7 @@ in
     version = release.version;
 
     src = fetchurl {
-      url = "https://github.com/fuckthemnerds/tasker/releases/download/v${release.version}/tasks-v${release.version}-${arch}-linux.tar.gz";
+      url = "https://github.com/fuckthemnerds/taskutils/releases/download/v${release.version}/tasks-v${release.version}-${arch}-linux.tar.gz";
       inherit hash;
     };
 
@@ -48,7 +48,7 @@ in
 
     meta = {
       description = "TaskUtil CLI & MCP server for Obsidian vault tasks (prebuilt binary)";
-      homepage = "https://github.com/fuckthemnerds/tasker";
+      homepage = "https://github.com/fuckthemnerds/taskutils";
       mainProgram = "tasks";
       license = lib.licenses.gpl2Plus;
       platforms = builtins.attrNames release.hashes;
