@@ -1,14 +1,19 @@
 package dev.taskforge.android
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -19,27 +24,41 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.taskforge.android.notifications.NotificationHelper
 import dev.taskforge.android.ui.AppTab
+import dev.taskforge.android.ui.CarbonBottomNavBar
+import dev.taskforge.android.ui.CarbonDivider
+import dev.taskforge.android.ui.CarbonNavItem
+import dev.taskforge.android.ui.CarbonTokens
 import dev.taskforge.android.ui.KanbanScreen
 import dev.taskforge.android.ui.ProjectsScreen
 import dev.taskforge.android.ui.QuickCaptureSheet
@@ -55,7 +74,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge()
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         NotificationHelper.ensureChannels(this)
         intent?.data?.let { viewModel.handleDeepLink(it) }
 
@@ -79,6 +101,36 @@ fun TaskForgeApp(viewModel: TaskForgeViewModel) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
     val lifecycleOwner = LocalLifecycleOwner.current
+    val context = LocalContext.current
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        viewModel.markNotificationPermissionPrompted()
+        if (granted) {
+            viewModel.rescheduleReminders()
+        }
+    }
+
+    LaunchedEffect(
+        state.hasVaultConnected,
+        state.preferences.notificationsEnabled,
+        state.preferences.notificationPermissionPrompted
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            state.hasVaultConnected &&
+            state.preferences.notificationsEnabled &&
+            !state.preferences.notificationPermissionPrompted &&
+            !NotificationHelper.hasNotificationPermission(context)
+        ) {
+            viewModel.markNotificationPermissionPrompted()
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    BackHandler(enabled = state.canNavigateBack) {
+        viewModel.navigateBack()
+    }
 
     val folderPickerLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
@@ -91,7 +143,7 @@ fun TaskForgeApp(viewModel: TaskForgeViewModel) {
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME && state.hasVaultConnected) {
-                viewModel.refreshVault()
+                viewModel.onAppResumed()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -113,43 +165,81 @@ fun TaskForgeApp(viewModel: TaskForgeViewModel) {
     }
 
     Scaffold(
-        snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = CarbonTokens.Background,
+        contentColor = CarbonTokens.TextPrimary,
+        snackbarHost = {
+            SnackbarHost(snackbarHostState) { data ->
+                Snackbar(
+                    snackbarData = data,
+                    shape = RectangleShape,
+                    containerColor = CarbonTokens.Layer02,
+                    contentColor = CarbonTokens.TextPrimary,
+                    actionColor = CarbonTokens.InteractiveOnDark
+                )
+            }
+        },
         topBar = {
-            TopAppBar(
-                title = { Text("Tasker") },
-                actions = {
-                    if (state.hasVaultConnected) {
-                        IconButton(onClick = { viewModel.refreshVault() }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Rescan vault")
+            Column {
+                TopAppBar(
+                    title = {
+                        Text(
+                            text = "TASKER",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp
+                        )
+                    },
+                    colors = TopAppBarDefaults.topAppBarColors(
+                        containerColor = CarbonTokens.Layer01,
+                        titleContentColor = CarbonTokens.TextPrimary,
+                        actionIconContentColor = CarbonTokens.TextSecondary
+                    ),
+                    actions = {
+                        if (state.hasVaultConnected) {
+                            IconButton(onClick = { viewModel.refreshVault() }) {
+                                Icon(Icons.Default.Refresh, contentDescription = "Rescan vault")
+                            }
                         }
                     }
-                }
-            )
+                )
+                CarbonDivider()
+            }
         },
         floatingActionButton = {
             if (state.hasVaultConnected && state.activeTab != AppTab.SETTINGS) {
-                FloatingActionButton(onClick = { viewModel.openQuickCapture(true) }) {
+                FloatingActionButton(
+                    onClick = { viewModel.openQuickCapture(true) },
+                    shape = RectangleShape,
+                    containerColor = CarbonTokens.Interactive,
+                    contentColor = CarbonTokens.TextOnColor,
+                    elevation = FloatingActionButtonDefaults.elevation(
+                        defaultElevation = 0.dp,
+                        pressedElevation = 0.dp,
+                        focusedElevation = 0.dp,
+                        hoveredElevation = 0.dp
+                    )
+                ) {
                     Icon(Icons.Default.Add, contentDescription = "Quick capture task")
                 }
             }
         },
         bottomBar = {
-            NavigationBar {
-                AppTab.entries.forEach { tab ->
+            val navItems = remember {
+                AppTab.entries.map { tab ->
                     val icon = when (tab) {
                         AppTab.TASKS -> Icons.Default.CheckBox
                         AppTab.PROJECTS -> Icons.Default.FolderSpecial
                         AppTab.KANBAN -> Icons.Default.ViewKanban
                         AppTab.SETTINGS -> Icons.Default.Settings
                     }
-                    NavigationBarItem(
-                        selected = state.activeTab == tab,
-                        onClick = { viewModel.selectTab(tab) },
-                        icon = { Icon(icon, contentDescription = tab.label) },
-                        label = { Text(tab.label) }
-                    )
+                    CarbonNavItem(key = tab, label = tab.label, icon = icon)
                 }
             }
+            CarbonBottomNavBar(
+                items = navItems,
+                selectedKey = state.activeTab,
+                onSelect = viewModel::selectTab
+            )
         }
     ) { innerPadding ->
         Box(modifier = Modifier.padding(innerPadding)) {
@@ -157,6 +247,7 @@ fun TaskForgeApp(viewModel: TaskForgeViewModel) {
                 AppTab.TASKS -> TasksScreen(
                     state = state,
                     onPickVault = { folderPickerLauncher.launch(null) },
+                    onNavigateBack = { viewModel.navigateBack() },
                     onSpaceSelect = viewModel::selectSpace,
                     onQuickFilterToggle = viewModel::toggleQuickFilter,
                     onGroupByOverride = viewModel::setListGroupByOverride,
@@ -165,7 +256,7 @@ fun TaskForgeApp(viewModel: TaskForgeViewModel) {
                     onContextSelect = viewModel::setContextFilter,
                     onSearchChange = viewModel::setSearchQuery,
                     onToggleCompletedVisible = viewModel::setIncludeCompleted,
-                    onToggleTask = viewModel::toggleComplete,
+                    onUpdateTaskStatus = viewModel::setTaskStatus,
                     onEditTask = viewModel::openTaskEditor,
                     onToggleSelectTask = viewModel::toggleTaskSelection,
                     onSelectAll = viewModel::selectAllFiltered,
@@ -205,6 +296,7 @@ fun TaskForgeApp(viewModel: TaskForgeViewModel) {
                     onUpdateDefaultCapture = viewModel::updateDefaultCapture,
                     onUpdateNotifications = viewModel::updateNotifications,
                     onUpdateDailyBriefing = viewModel::updateDailyBriefing,
+                    onSendTestReminder = viewModel::sendTestReminder,
                     onRefreshCalendars = viewModel::refreshAvailableCalendars,
                     onConfigureGoogleCalendarSync = viewModel::configureGoogleCalendarSync,
                     onSyncGoogleCalendarNow = viewModel::syncGoogleCalendarNow
@@ -215,13 +307,49 @@ fun TaskForgeApp(viewModel: TaskForgeViewModel) {
 
     if (state.showQuickCapture) {
         QuickCaptureSheet(
+            allTasks = state.allTasks,
+            spaces = state.spaces,
             projects = state.projects,
+            projectSummaries = state.projectSummaries,
+            tagSummaries = state.tagSummaries,
+            contextSummaries = state.contextSummaries,
             defaultInline = state.preferences.defaultCaptureInline,
             defaultInlineFile = state.preferences.defaultInlineFile,
             initialText = state.quickCaptureInitialText,
             activeSpaceName = state.activeSpace?.name,
             onDismiss = { viewModel.openQuickCapture(false) },
-            onCreate = viewModel::createTask
+            onCreate = { req ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    state.preferences.notificationsEnabled &&
+                    (!req.reminderAt.isNullOrBlank() || !req.dueDate.isNullOrBlank() || !req.scheduledDate.isNullOrBlank()) &&
+                    !NotificationHelper.hasNotificationPermission(context)
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                viewModel.createTask(req)
+            },
+            onEditTask = { task ->
+                viewModel.openQuickCapture(false)
+                viewModel.openTaskEditor(task)
+            },
+            onUpdateTaskStatus = viewModel::setTaskStatus,
+            onOpenProject = { proj ->
+                viewModel.openQuickCapture(false)
+                viewModel.openProjectTasks(proj)
+            },
+            onOpenSpace = { slug ->
+                viewModel.openQuickCapture(false)
+                viewModel.openSpaceInTasks(slug)
+            },
+            onOpenTag = { tag ->
+                viewModel.openQuickCapture(false)
+                viewModel.openTagTasks(tag)
+            },
+            onSearchInTasks = { query ->
+                viewModel.openQuickCapture(false)
+                viewModel.selectTab(AppTab.TASKS)
+                viewModel.setSearchQuery(query)
+            }
         )
     }
 
@@ -230,15 +358,27 @@ fun TaskForgeApp(viewModel: TaskForgeViewModel) {
             task = task,
             allTasks = state.allTasks,
             projects = state.projects,
+            projectSummaries = state.projectSummaries,
+            tagSummaries = state.tagSummaries,
+            contextSummaries = state.contextSummaries,
             customProperties = state.properties,
             preferences = state.preferences,
             onDismiss = { viewModel.openTaskEditor(null) },
-            onSave = viewModel::updateTask,
+            onSave = { taskId, mutation ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                    state.preferences.notificationsEnabled &&
+                    (!mutation.reminderAt.isNullOrBlank() || !mutation.dueDate.isNullOrBlank() || !mutation.scheduledDate.isNullOrBlank()) &&
+                    !NotificationHelper.hasNotificationPermission(context)
+                ) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+                viewModel.updateTask(taskId, mutation)
+            },
             onArchive = viewModel::archiveTask,
             onDelete = viewModel::deleteTask,
             onConvertFormat = viewModel::convertTaskFormat,
             onAddSubtask = viewModel::addSubtask,
-            onToggleSubtask = viewModel::toggleComplete,
+            onUpdateSubtaskStatus = viewModel::setTaskStatus,
             onShowMessage = viewModel::showInfo
         )
     }

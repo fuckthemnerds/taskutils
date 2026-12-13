@@ -1,18 +1,23 @@
 package dev.taskforge.android.ui
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -20,14 +25,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.Inventory2
+import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -36,6 +42,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -44,10 +51,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.taskforge.android.calendar.GoogleCalendarSyncManager
 import dev.taskforge.android.storage.AppPreferencesState
 import dev.taskforge.android.util.ExternalAppLauncher
@@ -59,6 +68,7 @@ import dev.taskforge.core.model.TaskItem
 import dev.taskforge.core.model.TaskMutation
 import dev.taskforge.core.model.TaskPriority
 import dev.taskforge.core.model.TaskStatus
+import dev.taskforge.core.service.MetadataBucket
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 
@@ -71,6 +81,9 @@ fun TaskEditorSheet(
     task: TaskItem,
     allTasks: List<TaskItem>,
     projects: List<ProjectItem>,
+    projectSummaries: List<MetadataBucket> = emptyList(),
+    tagSummaries: List<MetadataBucket> = emptyList(),
+    contextSummaries: List<MetadataBucket> = emptyList(),
     customProperties: List<CustomPropertyDef>,
     preferences: AppPreferencesState,
     onDismiss: () -> Unit,
@@ -79,10 +92,11 @@ fun TaskEditorSheet(
     onDelete: (String) -> Unit,
     onConvertFormat: (String) -> Unit,
     onAddSubtask: (TaskItem, String) -> Unit,
-    onToggleSubtask: (TaskItem) -> Unit,
+    onUpdateSubtaskStatus: (TaskItem, TaskStatus) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var title by remember(task.id) { mutableStateOf(task.title) }
     var status by remember(task.id) { mutableStateOf(task.status) }
@@ -123,6 +137,7 @@ fun TaskEditorSheet(
     var activeDateField by remember { mutableStateOf<ActiveDateField?>(null) }
     var activeTimeField by remember { mutableStateOf<ActiveTimeField?>(null) }
     var showDepsDialog by remember { mutableStateOf(false) }
+    var showDescriptionEditor by remember(task.id) { mutableStateOf(!task.description.isNullOrBlank()) }
 
     val subtasks = remember(allTasks, task.id) {
         allTasks.filter {
@@ -131,10 +146,44 @@ fun TaskEditorSheet(
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val currentTagsSet = remember(tagsText) {
+        tagsText.split(',').map { it.trim().removePrefix("#").lowercase() }.filter { it.isNotEmpty() }.toSet()
+    }
+    val suggestedTags = remember(tagSummaries, currentTagsSet) {
+        tagSummaries
+            .filter { it.name.lowercase() !in currentTagsSet }
+            .sortedWith(
+                compareByDescending<MetadataBucket> { it.openCount + it.completedCount }
+                    .thenBy { it.name.lowercase() }
+            )
+            .take(10)
+    }
+
+    val currentContextsSet = remember(contextsText) {
+        contextsText.split(',').map { it.trim().removePrefix("@").lowercase() }.filter { it.isNotEmpty() }.toSet()
+    }
+    val suggestedContexts = remember(contextSummaries, currentContextsSet) {
+        contextSummaries
+            .filter { it.name.lowercase() !in currentContextsSet }
+            .sortedWith(
+                compareByDescending<MetadataBucket> { it.openCount + it.completedCount }
+                    .thenBy { it.name.lowercase() }
+            )
+            .take(10)
+    }
+
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RectangleShape,
+        containerColor = CarbonTokens.Layer01,
+        contentColor = CarbonTokens.TextPrimary,
+        dragHandle = { CarbonModalDragHandle() }
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.88f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -145,307 +194,585 @@ fun TaskEditorSheet(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (task.isYaml) "Edit Task File" else "Edit Inline Task",
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.Bold
+                    text = if (task.isYaml) "EDIT TASK FILE" else "EDIT INLINE TASK",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.6.sp,
+                    color = CarbonTokens.TextPrimary
                 )
-                Row {
-                    TextButton(onClick = { onArchive(task.id) }) {
-                        Text("Archive")
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(CarbonTokens.Layer02, RectangleShape)
+                            .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape)
+                            .clickable { onArchive(task.id) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Inventory2,
+                            contentDescription = "Archive task",
+                            tint = CarbonTokens.TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                    TextButton(onClick = { onDelete(task.id) }) {
-                        Text("Delete", color = MaterialTheme.colorScheme.error)
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .background(CarbonTokens.ErrorSurface, RectangleShape)
+                            .border(CarbonTokens.BorderWidth, CarbonTokens.SupportError, RectangleShape)
+                            .clickable { onDelete(task.id) },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.DeleteOutline,
+                            contentDescription = "Delete task",
+                            tint = CarbonTokens.ErrorText,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
                 }
             }
 
             Text(
                 text = task.source.relativePath,
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                style = CarbonMonoStyle,
+                color = CarbonTokens.TextSecondary
             )
-
-            // Quick external actions
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(
-                    onClick = {
-                        if (!ExternalAppLauncher.openInObsidian(context, preferences, task.source.relativePath)) {
-                            onShowMessage("Obsidian app is not installed")
-                        }
-                    }
-                ) {
-                    Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Obsidian")
-                }
-                OutlinedButton(
-                    onClick = {
-                        if (!GoogleCalendarSyncManager.openTaskInGoogleCalendar(context, task)) {
-                            onShowMessage("No calendar app available")
-                        }
-                    }
-                ) {
-                    Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Google Calendar")
-                }
-                OutlinedButton(onClick = { onConvertFormat(task.id) }) {
-                    Text(if (task.isYaml) "Convert to Inline" else "Convert to TaskNote")
-                }
-            }
 
             OutlinedTextField(
                 value = title,
                 onValueChange = { title = it },
                 label = { Text("Title") },
+                shape = RectangleShape,
+                colors = carbonTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Text("Status", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TaskStatus.entries.forEach { s ->
-                    FilterChip(
-                        selected = status == s,
-                        onClick = { status = s },
-                        label = { Text(s.displayName) }
+            // Expand-on-click inline Description (for TaskNotes)
+            if (task.isYaml) {
+                if (showDescriptionEditor || description.isNotBlank()) {
+                    OutlinedTextField(
+                        value = description,
+                        onValueChange = { description = it },
+                        label = { Text("Description") },
+                        trailingIcon = {
+                            if (description.isEmpty()) {
+                                IconButton(
+                                    onClick = { showDescriptionEditor = false },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(Icons.Default.Close, contentDescription = "Collapse description", modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        },
+                        minLines = 2,
+                        maxLines = 5,
+                        shape = RectangleShape,
+                        colors = carbonTextFieldColors(),
+                        modifier = Modifier.fillMaxWidth()
                     )
-                }
-            }
-
-            Text("Priority", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TaskPriority.entries.forEach { p ->
-                    FilterChip(
-                        selected = priority == p,
-                        onClick = { priority = p },
-                        label = { Text(p.displayName) }
-                    )
-                }
-            }
-
-            if (projects.isNotEmpty()) {
-                Text("Project", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    projects.forEach { proj ->
-                        FilterChip(
-                            selected = project.equals(proj.name, ignoreCase = true),
-                            onClick = {
-                                project = if (project.equals(proj.name, ignoreCase = true)) "" else proj.name
-                            },
-                            label = { Text(proj.name) }
+                } else {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(CarbonTokens.Background, RectangleShape)
+                            .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape)
+                            .clickable { showDescriptionEditor = true }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Add,
+                            contentDescription = null,
+                            tint = CarbonTokens.TextSecondary,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = "Add description",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CarbonTokens.TextSecondary
                         )
                     }
                 }
             }
 
-            // Date & Time picker rows
-            Text("Dates & Time", style = MaterialTheme.typography.labelMedium)
-            DateTimePickerRow(
-                label = "Due",
-                dateValue = dueDate,
-                timeValue = dueTime,
-                onPickDate = { activeDateField = ActiveDateField.DUE },
-                onPickTime = { activeTimeField = ActiveTimeField.DUE },
-                onClear = {
-                    dueDate = ""
-                    dueTime = ""
+            // Compact TaskForge-style Property Pills ("+ To Do" when default, chosen value when changed)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                CarbonQuickPropertyPill(
+                    defaultLabel = "To Do",
+                    activeValue = status.displayName,
+                    isDefault = status == TaskStatus.TODO,
+                    leadingContent = {
+                        CarbonTaskStatusBox(status = status, boxSize = 14.dp, onStatusChange = null)
+                    }
+                ) { dismiss ->
+                    TaskStatus.entries.forEach { s ->
+                        CarbonDropdownMenuItem(
+                            text = s.displayName,
+                            selected = status == s,
+                            leadingContent = {
+                                CarbonTaskStatusBox(status = s, boxSize = 16.dp, onStatusChange = null)
+                            }
+                        ) {
+                            status = s; dismiss()
+                        }
+                    }
                 }
-            )
-            DateTimePickerRow(
-                label = "Scheduled",
-                dateValue = scheduledDate,
-                timeValue = scheduledTime,
-                onPickDate = { activeDateField = ActiveDateField.SCHEDULED },
-                onPickTime = { activeTimeField = ActiveTimeField.SCHEDULED },
-                onClear = {
-                    scheduledDate = ""
-                    scheduledTime = ""
-                }
-            )
-            DateTimePickerRow(
-                label = "Start",
-                dateValue = startDate,
-                timeValue = null,
-                onPickDate = { activeDateField = ActiveDateField.START },
-                onPickTime = null,
-                onClear = { startDate = "" }
-            )
-            DateTimePickerRow(
-                label = "Reminder",
-                dateValue = reminderAt.substringBefore('T', "").takeIf { reminderAt.isNotBlank() }.orEmpty(),
-                timeValue = reminderAt.substringAfter('T', "").takeIf { reminderAt.contains('T') },
-                onPickDate = { activeDateField = ActiveDateField.REMINDER },
-                onPickTime = { activeTimeField = ActiveTimeField.REMINDER },
-                onClear = { reminderAt = "" }
-            )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = durationText,
-                    onValueChange = { durationText = it.filter { ch -> ch.isDigit() } },
-                    label = { Text("Duration (min)") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
+                CarbonQuickPropertyPill(
+                    defaultLabel = "Priority",
+                    activeValue = priority.displayName,
+                    isDefault = priority == TaskPriority.NONE,
+                    leadingContent = {
+                        CarbonPriorityIcon(priority = priority)
+                    }
+                ) { dismiss ->
+                    TaskPriority.entries.forEach { p ->
+                        CarbonDropdownMenuItem(
+                            text = p.displayName,
+                            selected = priority == p,
+                            leadingContent = {
+                                CarbonPriorityIcon(priority = p)
+                            }
+                        ) {
+                            priority = p; dismiss()
+                        }
+                    }
+                }
+
+                CarbonProjectDropdownPill(
+                    selectedProject = project.ifBlank { null },
+                    projects = projects,
+                    projectSummaries = projectSummaries,
+                    allowClear = true,
+                    label = "Project",
+                    compactDefault = true,
+                    onSelect = { project = it.orEmpty() }
                 )
-                OutlinedTextField(
-                    value = recurrenceText,
-                    onValueChange = { recurrenceText = it },
-                    label = { Text("Recurrence") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
+
+                CarbonQuickPropertyPill(
+                    defaultLabel = "On Complete",
+                    activeValue = "On Done: ${onCompletion.yamlValue.replaceFirstChar { it.uppercase() }}",
+                    isDefault = onCompletion == OnCompletionAction.KEEP
+                ) { dismiss ->
+                    OnCompletionAction.entries.forEach { act ->
+                        CarbonDropdownMenuItem(
+                            text = act.yamlValue.replaceFirstChar { it.uppercase() },
+                            selected = onCompletion == act
+                        ) {
+                            onCompletion = act; dismiss()
+                        }
+                    }
+                }
             }
 
-            Text("On Completion", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OnCompletionAction.entries.forEach { act ->
-                    FilterChip(
-                        selected = onCompletion == act,
-                        onClick = { onCompletion = act },
-                        label = { Text(act.yamlValue.replaceFirstChar { it.uppercase() }) }
+            // Expand-on-click Schedule & Repeat Box
+            val scheduleSummary = remember(dueDate, dueTime, scheduledDate, durationText, recurrenceText) {
+                buildList {
+                    if (dueDate.isNotBlank()) add("Due $dueDate${if (dueTime.isNotBlank()) " $dueTime" else ""}")
+                    else if (scheduledDate.isNotBlank()) add("~$scheduledDate")
+                    if (durationText.isNotBlank()) add("${durationText}m")
+                    if (recurrenceText.isNotBlank()) add("Repeat")
+                }.joinToString(" · ")
+            }
+            CarbonBoxSection(
+                title = "Schedule & Repeat",
+                collapsible = true,
+                initiallyExpanded = false,
+                headerTrailing = {
+                    if (scheduleSummary.isNotEmpty()) {
+                        CarbonBadge(
+                            text = scheduleSummary,
+                            containerColor = CarbonTokens.InfoSurface,
+                            contentColor = CarbonTokens.InteractiveOnDark,
+                            borderColor = CarbonTokens.Interactive
+                        )
+                    }
+                }
+            ) {
+                DateTimePickerRow(
+                    label = "Due",
+                    dateValue = dueDate,
+                    timeValue = dueTime,
+                    onPickDate = { activeDateField = ActiveDateField.DUE },
+                    onPickTime = { activeTimeField = ActiveTimeField.DUE },
+                    onClear = {
+                        dueDate = ""
+                        dueTime = ""
+                    }
+                )
+                DateTimePickerRow(
+                    label = "Scheduled",
+                    dateValue = scheduledDate,
+                    timeValue = scheduledTime,
+                    onPickDate = { activeDateField = ActiveDateField.SCHEDULED },
+                    onPickTime = { activeTimeField = ActiveTimeField.SCHEDULED },
+                    onClear = {
+                        scheduledDate = ""
+                        scheduledTime = ""
+                    }
+                )
+                DateTimePickerRow(
+                    label = "Start",
+                    dateValue = startDate,
+                    timeValue = null,
+                    onPickDate = { activeDateField = ActiveDateField.START },
+                    onPickTime = null,
+                    onClear = { startDate = "" }
+                )
+                DateTimePickerRow(
+                    label = "Reminder",
+                    dateValue = reminderAt.substringBefore('T', "").takeIf { reminderAt.isNotBlank() }.orEmpty(),
+                    timeValue = reminderAt.substringAfter('T', "").takeIf { reminderAt.contains('T') },
+                    onPickDate = { activeDateField = ActiveDateField.REMINDER },
+                    onPickTime = { activeTimeField = ActiveTimeField.REMINDER },
+                    onClear = { reminderAt = "" }
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = durationText,
+                        onValueChange = { durationText = it.filter { ch -> ch.isDigit() } },
+                        label = { Text("Duration (min)") },
+                        singleLine = true,
+                        shape = RectangleShape,
+                        colors = carbonTextFieldColors(),
+                        modifier = Modifier.weight(0.9f)
+                    )
+                    OutlinedTextField(
+                        value = recurrenceText,
+                        onValueChange = { recurrenceText = it },
+                        label = { Text("Recurrence") },
+                        singleLine = true,
+                        shape = RectangleShape,
+                        colors = carbonTextFieldColors(),
+                        modifier = Modifier.weight(1.3f)
                     )
                 }
+
+                CarbonQuickPropertyPill(
+                    defaultLabel = "Repeat Preset",
+                    activeValue = recurrenceText,
+                    isDefault = recurrenceText.isBlank(),
+                    leadingContent = {
+                        Icon(
+                            imageVector = Icons.Default.Repeat,
+                            contentDescription = null,
+                            tint = CarbonTokens.InteractiveOnDark,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                ) { dismiss ->
+                    listOf(
+                        "" to "None",
+                        "FREQ=DAILY" to "Daily",
+                        "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR" to "Weekdays",
+                        "FREQ=WEEKLY" to "Weekly",
+                        "FREQ=MONTHLY" to "Monthly",
+                        "FREQ=YEARLY" to "Yearly"
+                    ).forEach { (rrule, label) ->
+                        CarbonDropdownMenuItem(
+                            text = label,
+                            selected = recurrenceText.equals(rrule, ignoreCase = true)
+                        ) {
+                            recurrenceText = rrule; dismiss()
+                        }
+                    }
+                }
             }
 
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Expand-on-click Organize Box (Tags & @Contexts with clickable usage-sorted suggestion pills)
+            val organizeSummary = remember(currentTagsSet, currentContextsSet) {
+                buildList {
+                    if (currentTagsSet.isNotEmpty()) add("${currentTagsSet.size} tags")
+                    if (currentContextsSet.isNotEmpty()) add("${currentContextsSet.size} @")
+                }.joinToString(" · ")
+            }
+            CarbonBoxSection(
+                title = "Tags & @Contexts",
+                collapsible = true,
+                initiallyExpanded = false,
+                headerTrailing = {
+                    if (organizeSummary.isNotEmpty()) {
+                        CarbonBadge(text = organizeSummary)
+                    }
+                }
+            ) {
                 OutlinedTextField(
                     value = tagsText,
                     onValueChange = { tagsText = it },
                     label = { Text("Tags (comma)") },
                     singleLine = true,
-                    modifier = Modifier.weight(1f)
+                    shape = RectangleShape,
+                    colors = carbonTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
                 )
+                if (suggestedTags.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(suggestedTags, key = { it.name }) { bucket ->
+                            val count = bucket.openCount + bucket.completedCount
+                            Row(
+                                modifier = Modifier
+                                    .background(CarbonTokens.Layer01, RectangleShape)
+                                    .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape)
+                                    .clickable {
+                                        val existing = tagsText.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                                        tagsText = (existing + bucket.name).joinToString(", ")
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "+ #${bucket.name}",
+                                    style = CarbonMonoStyle,
+                                    color = CarbonTokens.InteractiveOnDark
+                                )
+                                if (count > 0) {
+                                    Text(
+                                        text = count.toString(),
+                                        style = CarbonMonoStyle,
+                                        color = CarbonTokens.TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
                 OutlinedTextField(
                     value = contextsText,
                     onValueChange = { contextsText = it },
                     label = { Text("@Contexts (comma)") },
                     singleLine = true,
-                    modifier = Modifier.weight(1f)
+                    shape = RectangleShape,
+                    colors = carbonTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
                 )
-            }
-
-            // Dependencies
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Dependencies (${dependsOn.size})",
-                    style = MaterialTheme.typography.labelMedium
-                )
-                TextButton(onClick = { showDepsDialog = true }) {
-                    Text("Pick Blockers")
+                if (suggestedContexts.isNotEmpty()) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        items(suggestedContexts, key = { it.name }) { bucket ->
+                            val count = bucket.openCount + bucket.completedCount
+                            Row(
+                                modifier = Modifier
+                                    .background(CarbonTokens.Layer01, RectangleShape)
+                                    .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape)
+                                    .clickable {
+                                        val existing = contextsText.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                                        contextsText = (existing + bucket.name).joinToString(", ")
+                                    }
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Text(
+                                    text = "+ @${bucket.name}",
+                                    style = CarbonMonoStyle,
+                                    color = CarbonTokens.InfoText
+                                )
+                                if (count > 0) {
+                                    Text(
+                                        text = count.toString(),
+                                        style = CarbonMonoStyle,
+                                        color = CarbonTokens.TextSecondary
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
-            // Subtasks
-            Text("Subtasks (${subtasks.size})", style = MaterialTheme.typography.labelMedium)
-            subtasks.forEach { child ->
+            // Expand-on-click Subtasks & Dependencies Box
+            CarbonBoxSection(
+                title = "Subtasks & Dependencies",
+                collapsible = true,
+                initiallyExpanded = subtasks.isNotEmpty(),
+                headerTrailing = {
+                    CarbonBadge(text = "${subtasks.size} sub · ${dependsOn.size} deps")
+                }
+            ) {
                 Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(onClick = { onToggleSubtask(child) }, modifier = Modifier.size(28.dp)) {
-                        Icon(
-                            imageVector = if (child.status.isTerminal) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp)
+                    Text(
+                        text = "Blocked by (${dependsOn.size})",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = CarbonTokens.TextSecondary
+                    )
+                    TextButton(onClick = { showDepsDialog = true }) {
+                        Text("Pick Blockers", color = CarbonTokens.InteractiveOnDark)
+                    }
+                }
+
+                subtasks.forEach { child ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        CarbonTaskStatusBox(
+                            status = child.status,
+                            boxSize = 16.dp,
+                            touchTargetSize = 28.dp,
+                            onStatusChange = { newStatus -> onUpdateSubtaskStatus(child, newStatus) }
+                        )
+                        Spacer(Modifier.width(6.dp))
+                        Text(
+                            text = child.title,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (child.status.isTerminal) CarbonTokens.TextSecondary else CarbonTokens.TextPrimary,
+                            textDecoration = if (child.status.isTerminal) TextDecoration.LineThrough else null
                         )
                     }
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = child.title,
-                        style = MaterialTheme.typography.bodySmall,
-                        textDecoration = if (child.status.isTerminal) TextDecoration.LineThrough else null
-                    )
                 }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = newSubtaskTitle,
-                    onValueChange = { newSubtaskTitle = it },
-                    label = { Text("Add subtask") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = {
-                        if (newSubtaskTitle.isNotBlank()) {
-                            onAddSubtask(task, newSubtaskTitle)
-                            newSubtaskTitle = ""
-                        }
-                    }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add subtask")
-                }
-            }
-
-            // Custom properties
-            if (propValues.isNotEmpty() || customProperties.isNotEmpty()) {
-                Text("Custom Properties", style = MaterialTheme.typography.labelMedium)
-                propValues.keys.sorted().forEach { key ->
                     OutlinedTextField(
-                        value = propValues[key].orEmpty(),
-                        onValueChange = { propValues[key] = it },
-                        label = { Text(key) },
+                        value = newSubtaskTitle,
+                        onValueChange = { newSubtaskTitle = it },
+                        label = { Text("Add subtask") },
                         singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
+                        shape = RectangleShape,
+                        colors = carbonTextFieldColors(),
+                        modifier = Modifier.weight(1f)
                     )
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedTextField(
-                    value = newPropKey,
-                    onValueChange = { newPropKey = it },
-                    label = { Text("Prop key") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                OutlinedTextField(
-                    value = newPropVal,
-                    onValueChange = { newPropVal = it },
-                    label = { Text("Value") },
-                    singleLine = true,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(
-                    onClick = {
-                        if (newPropKey.isNotBlank()) {
-                            propValues[newPropKey.trim()] = newPropVal.trim()
-                            newPropKey = ""
-                            newPropVal = ""
+                    IconButton(
+                        onClick = {
+                            if (newSubtaskTitle.isNotBlank()) {
+                                onAddSubtask(task, newSubtaskTitle)
+                                newSubtaskTitle = ""
+                            }
                         }
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add subtask", tint = CarbonTokens.InteractiveOnDark)
                     }
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = "Add property")
                 }
             }
 
-            if (task.isYaml) {
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Description") },
-                    maxLines = 3,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                if (task.source.relativePath.startsWith("BeautyTasks/")) {
+            // Collapsible Custom Properties & External Actions Box
+            val nonEmptyPropsCount = propValues.values.count { it.isNotBlank() }
+            CarbonBoxSection(
+                title = "Custom Properties & Actions",
+                collapsible = true,
+                initiallyExpanded = false,
+                headerTrailing = {
+                    if (nonEmptyPropsCount > 0) {
+                        CarbonBadge(text = "$nonEmptyPropsCount props")
+                    }
+                }
+            ) {
+                if (task.isYaml && task.source.relativePath.startsWith("BeautyTasks/")) {
                     OutlinedTextField(
                         value = newLogEntry,
                         onValueChange = { newLogEntry = it },
                         label = { Text("Append to BeautyTasks Details-Logbuch") },
                         maxLines = 2,
+                        shape = RectangleShape,
+                        colors = carbonTextFieldColors(),
                         modifier = Modifier.fillMaxWidth()
                     )
+                }
+
+                if (propValues.isNotEmpty() || customProperties.isNotEmpty()) {
+                    CarbonSectionEyebrow("Custom Properties")
+                    propValues.keys.sorted().forEach { key ->
+                        OutlinedTextField(
+                            value = propValues[key].orEmpty(),
+                            onValueChange = { propValues[key] = it },
+                            label = { Text(key) },
+                            singleLine = true,
+                            shape = RectangleShape,
+                            colors = carbonTextFieldColors(),
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedTextField(
+                        value = newPropKey,
+                        onValueChange = { newPropKey = it },
+                        label = { Text("Prop key") },
+                        singleLine = true,
+                        shape = RectangleShape,
+                        colors = carbonTextFieldColors(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = newPropVal,
+                        onValueChange = { newPropVal = it },
+                        label = { Text("Value") },
+                        singleLine = true,
+                        shape = RectangleShape,
+                        colors = carbonTextFieldColors(),
+                        modifier = Modifier.weight(1f)
+                    )
+                    IconButton(
+                        onClick = {
+                            if (newPropKey.isNotBlank()) {
+                                propValues[newPropKey.trim()] = newPropVal.trim()
+                                newPropKey = ""
+                                newPropVal = ""
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Default.Add, contentDescription = "Add property", tint = CarbonTokens.InteractiveOnDark)
+                    }
+                }
+
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        shape = RectangleShape,
+                        colors = carbonOutlinedButtonColors(),
+                        border = carbonOutlinedButtonBorder(),
+                        onClick = {
+                            if (!ExternalAppLauncher.openInObsidian(context, preferences, task.source.relativePath)) {
+                                onShowMessage("Obsidian app is not installed")
+                            }
+                        }
+                    ) {
+                        Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Obsidian")
+                    }
+                    OutlinedButton(
+                        shape = RectangleShape,
+                        colors = carbonOutlinedButtonColors(),
+                        border = carbonOutlinedButtonBorder(),
+                        onClick = {
+                            if (!GoogleCalendarSyncManager.openTaskInGoogleCalendar(context, task)) {
+                                onShowMessage("No calendar app available")
+                            }
+                        }
+                    ) {
+                        Icon(Icons.Default.CalendarToday, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Google Calendar")
+                    }
+                    OutlinedButton(
+                        shape = RectangleShape,
+                        colors = carbonOutlinedButtonColors(),
+                        border = carbonOutlinedButtonBorder(),
+                        onClick = { onConvertFormat(task.id) }
+                    ) {
+                        Text(if (task.isYaml) "Convert to Inline" else "Convert to TaskNote")
+                    }
                 }
             }
 
@@ -455,11 +782,16 @@ fun TaskEditorSheet(
             ) {
                 OutlinedButton(
                     onClick = onDismiss,
+                    shape = RectangleShape,
+                    colors = carbonOutlinedButtonColors(),
+                    border = carbonOutlinedButtonBorder(),
                     modifier = Modifier.weight(1f)
                 ) {
                     Text("Cancel")
                 }
                 Button(
+                    shape = RectangleShape,
+                    colors = carbonPrimaryButtonColors(),
                     onClick = {
                         val parsedTags = tagsText.split(',').map { it.trim().removePrefix("#") }.filter { it.isNotEmpty() }
                         val parsedContexts = contextsText.split(',').map { it.trim().removePrefix("@") }.filter { it.isNotEmpty() }
@@ -534,7 +866,8 @@ fun TaskEditorSheet(
                     ActiveDateField.SCHEDULED -> scheduledDate = picked
                     ActiveDateField.START -> startDate = picked
                     ActiveDateField.REMINDER -> {
-                        val existingTime = reminderAt.substringAfter('T', "09:00").ifBlank { "09:00" }
+                        val existingTime = reminderAt.substringAfter('T', "").takeIf { reminderAt.contains('T') && it.isNotBlank() }
+                            ?: defaultUpcomingTimeForDate(picked)
                         reminderAt = "${picked}T$existingTime"
                     }
                 }
@@ -556,18 +889,33 @@ fun TaskEditorSheet(
         val init = when (field) {
             ActiveTimeField.DUE -> dueTime
             ActiveTimeField.SCHEDULED -> scheduledTime
-            ActiveTimeField.REMINDER -> reminderAt.substringAfter('T', "09:00")
+            ActiveTimeField.REMINDER -> reminderAt.substringAfter('T', "").takeIf { reminderAt.contains('T') && it.isNotBlank() }.orEmpty()
         }
         TaskTimePickerDialog(
             initialTime = init,
             onDismiss = { activeTimeField = null },
             onConfirm = { picked ->
                 when (field) {
-                    ActiveTimeField.DUE -> dueTime = picked
-                    ActiveTimeField.SCHEDULED -> scheduledTime = picked
+                    ActiveTimeField.DUE -> {
+                        dueTime = picked
+                        if (dueDate.isBlank()) dueDate = java.time.LocalDate.now().toString()
+                    }
+                    ActiveTimeField.SCHEDULED -> {
+                        scheduledTime = picked
+                        if (scheduledDate.isBlank()) scheduledDate = java.time.LocalDate.now().toString()
+                    }
                     ActiveTimeField.REMINDER -> {
-                        val baseDate = reminderAt.substringBefore('T', "").ifBlank {
-                            dueDate.ifBlank { java.time.LocalDate.now().toString() }
+                        val today = java.time.LocalDate.now()
+                        val todayStr = today.toString()
+                        val existingRemDate = reminderAt.substringBefore('T', "").takeIf { reminderAt.isNotBlank() }
+                        val pickedTime = runCatching { java.time.LocalTime.parse(picked) }.getOrNull()
+                        val baseDate = when {
+                            existingRemDate != null -> existingRemDate
+                            dueDate.isNotBlank() && dueDate >= todayStr -> dueDate
+                            scheduledDate.isNotBlank() && scheduledDate >= todayStr -> scheduledDate
+                            pickedTime != null && pickedTime.isBefore(java.time.LocalTime.now().minusMinutes(1)) ->
+                                today.plusDays(1).toString()
+                            else -> todayStr
                         }
                         reminderAt = "${baseDate}T$picked"
                     }
@@ -591,6 +939,10 @@ fun TaskEditorSheet(
         }
         AlertDialog(
             onDismissRequest = { showDepsDialog = false },
+            shape = RectangleShape,
+            containerColor = CarbonTokens.Layer01,
+            titleContentColor = CarbonTokens.TextPrimary,
+            textContentColor = CarbonTokens.TextPrimary,
             title = { Text("Blocked By Tasks") },
             text = {
                 LazyColumn(modifier = Modifier.height(300.dp)) {
@@ -610,20 +962,43 @@ fun TaskEditorSheet(
                                 .padding(vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Checkbox(checked = checked, onCheckedChange = null)
+                            Checkbox(
+                                checked = checked,
+                                onCheckedChange = null,
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = CarbonTokens.Interactive,
+                                    uncheckedColor = CarbonTokens.BorderStrong,
+                                    checkmarkColor = CarbonTokens.TextOnColor
+                                )
+                            )
                             Spacer(Modifier.width(8.dp))
-                            Text(candidate.title, style = MaterialTheme.typography.bodySmall)
+                            Text(candidate.title, style = MaterialTheme.typography.bodySmall, color = CarbonTokens.TextPrimary)
                         }
                     }
                 }
             },
             confirmButton = {
                 TextButton(onClick = { showDepsDialog = false }) {
-                    Text("Done")
+                    Text("Done", color = CarbonTokens.InteractiveOnDark)
                 }
             }
         )
     }
+}
+
+private fun defaultUpcomingTimeForDate(dateStr: String): String {
+    val today = java.time.LocalDate.now()
+    if (dateStr != today.toString()) return "09:00"
+    val now = java.time.LocalTime.now()
+    val plus15 = now.plusMinutes(15)
+    val roundedMin = ((plus15.minute + 4) / 5) * 5
+    val candidate = if (roundedMin >= 60) {
+        if (plus15.hour >= 23) java.time.LocalTime.of(23, 59)
+        else plus15.plusHours(1).withMinute(0)
+    } else {
+        plus15.withMinute(roundedMin)
+    }
+    return if (candidate.isBefore(now)) "23:59" else "%02d:%02d".format(candidate.hour, candidate.minute)
 }
 
 @Composable
@@ -643,19 +1018,32 @@ private fun DateTimePickerRow(
         Text(
             text = label,
             style = MaterialTheme.typography.bodySmall,
+            color = CarbonTokens.TextSecondary,
             modifier = Modifier.width(68.dp)
         )
-        OutlinedButton(onClick = onPickDate, modifier = Modifier.weight(1f)) {
-            Text(dateValue.ifBlank { "Set date" }, style = MaterialTheme.typography.labelMedium)
+        OutlinedButton(
+            onClick = onPickDate,
+            shape = RectangleShape,
+            colors = carbonOutlinedButtonColors(),
+            border = carbonOutlinedButtonBorder(),
+            modifier = Modifier.weight(1f)
+        ) {
+            Text(dateValue.ifBlank { "Set date" }, style = CarbonMonoStyle)
         }
         if (onPickTime != null) {
-            OutlinedButton(onClick = onPickTime, modifier = Modifier.weight(0.7f)) {
-                Text(timeValue?.takeIf { it.isNotBlank() } ?: "Time", style = MaterialTheme.typography.labelMedium)
+            OutlinedButton(
+                onClick = onPickTime,
+                shape = RectangleShape,
+                colors = carbonOutlinedButtonColors(),
+                border = carbonOutlinedButtonBorder(),
+                modifier = Modifier.weight(0.7f)
+            ) {
+                Text(timeValue?.takeIf { it.isNotBlank() } ?: "Time", style = CarbonMonoStyle)
             }
         }
         if (dateValue.isNotBlank() || !timeValue.isNullOrBlank()) {
             IconButton(onClick = onClear, modifier = Modifier.size(28.dp)) {
-                Icon(Icons.Default.Close, contentDescription = "Clear $label", modifier = Modifier.size(16.dp))
+                Icon(Icons.Default.Close, contentDescription = "Clear $label", tint = CarbonTokens.TextSecondary, modifier = Modifier.size(16.dp))
             }
         }
     }

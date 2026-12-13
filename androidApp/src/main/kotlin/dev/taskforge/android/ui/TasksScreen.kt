@@ -2,6 +2,7 @@ package dev.taskforge.android.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,9 +10,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,9 +24,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -39,7 +41,6 @@ import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -61,13 +62,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.taskforge.core.model.TaskItem
 import dev.taskforge.core.model.TaskMutation
 import dev.taskforge.core.model.TaskPriority
@@ -76,10 +78,12 @@ import dev.taskforge.core.model.TaskStatus
 import kotlinx.serialization.json.JsonPrimitive
 import java.time.LocalDate
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun TasksScreen(
     state: TaskForgeUiState,
     onPickVault: () -> Unit,
+    onNavigateBack: () -> Unit = {},
     onSpaceSelect: (String) -> Unit,
     onQuickFilterToggle: (String) -> Unit,
     onGroupByOverride: (String?) -> Unit,
@@ -88,7 +92,7 @@ fun TasksScreen(
     onContextSelect: (String?) -> Unit,
     onSearchChange: (String) -> Unit,
     onToggleCompletedVisible: (Boolean) -> Unit,
-    onToggleTask: (TaskItem) -> Unit,
+    onUpdateTaskStatus: (TaskItem, TaskStatus) -> Unit,
     onEditTask: (TaskItem) -> Unit,
     onToggleSelectTask: (String) -> Unit,
     onSelectAll: () -> Unit,
@@ -111,90 +115,99 @@ fun TasksScreen(
     }
     val expandedParents = remember { mutableStateMapOf<String, Boolean>() }
     val collapsedSections = remember { mutableStateMapOf<String, Boolean>() }
-    var showGroupMenu by remember { mutableStateOf(false) }
+    var showFiltersBox by remember { mutableStateOf(false) }
     var showBulkDatePicker by remember { mutableStateOf(false) }
     var showBulkPriorityMenu by remember { mutableStateOf(false) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CarbonTokens.Background)
+    ) {
         if (state.isLoading) {
-            LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp),
+                color = CarbonTokens.Interactive,
+                trackColor = CarbonTokens.Layer02
+            )
         }
 
         if (state.isQuarantined) {
-            Surface(
-                color = MaterialTheme.colorScheme.errorContainer,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 4.dp),
-                shape = RoundedCornerShape(10.dp)
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .height(IntrinsicSize.Min)
+                    .background(CarbonTokens.ErrorSurface, RectangleShape)
+                    .border(CarbonTokens.BorderWidth, CarbonTokens.SupportError, RectangleShape)
             ) {
+                Box(
+                    modifier = Modifier
+                        .width(CarbonTokens.BannerAccentBarWidth)
+                        .fillMaxHeight()
+                        .background(CarbonTokens.SupportError)
+                )
                 Text(
                     text = "Settings quarantined: ${state.quarantineMessage ?: "Invalid settings.json"}. Writes are paused.",
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onErrorContainer,
+                    color = CarbonTokens.ErrorText,
                     modifier = Modifier.padding(10.dp)
                 )
             }
         }
 
         if (state.selectedTaskIds.isNotEmpty()) {
-            Surface(
-                color = MaterialTheme.colorScheme.primaryContainer,
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
-                shape = RoundedCornerShape(12.dp)
+                    .padding(horizontal = 16.dp, vertical = 6.dp)
+                    .height(IntrinsicSize.Min)
+                    .background(CarbonTokens.Layer02, RectangleShape)
+                    .border(CarbonTokens.BorderWidth, CarbonTokens.Interactive, RectangleShape)
             ) {
+                Box(
+                    modifier = Modifier
+                        .width(CarbonTokens.BannerAccentBarWidth)
+                        .fillMaxHeight()
+                        .background(CarbonTokens.Interactive)
+                )
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "${state.selectedTaskIds.size} selected",
-                        style = MaterialTheme.typography.titleSmall,
+                        text = "${state.selectedTaskIds.size} SELECTED",
+                        style = CarbonMonoStyle,
+                        color = CarbonTokens.TextPrimary,
                         fontWeight = FontWeight.Bold
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(onClick = onSelectAll) {
-                            Icon(Icons.Default.SelectAll, contentDescription = "Select all")
+                            Icon(Icons.Default.SelectAll, contentDescription = "Select all", tint = CarbonTokens.TextPrimary)
                         }
                         IconButton(onClick = onBulkComplete) {
-                            Icon(Icons.Default.DoneAll, contentDescription = "Complete selected")
+                            Icon(Icons.Default.DoneAll, contentDescription = "Complete selected", tint = CarbonTokens.SuccessText)
                         }
                         IconButton(onClick = { showBulkDatePicker = true }) {
-                            Icon(Icons.Default.Event, contentDescription = "Set due date")
+                            Icon(Icons.Default.Event, contentDescription = "Set due date", tint = CarbonTokens.InteractiveOnDark)
                         }
-                        Box {
-                            IconButton(onClick = { showBulkPriorityMenu = true }) {
-                                Icon(Icons.Default.Flag, contentDescription = "Set priority")
-                            }
-                            DropdownMenu(
-                                expanded = showBulkPriorityMenu,
-                                onDismissRequest = { showBulkPriorityMenu = false }
-                            ) {
-                                TaskPriority.entries.forEach { prio ->
-                                    DropdownMenuItem(
-                                        text = { Text("${prio.emoji ?: ""} ${prio.displayName}".trim()) },
-                                        onClick = {
-                                            showBulkPriorityMenu = false
-                                            onBulkUpdate(TaskMutation(priority = prio))
-                                        }
-                                    )
-                                }
-                            }
+                        IconButton(onClick = { showBulkPriorityMenu = true }) {
+                            Icon(Icons.Default.Flag, contentDescription = "Set priority", tint = CarbonTokens.WarningText)
                         }
                         IconButton(onClick = onBulkDelete) {
                             Icon(
                                 Icons.Default.Delete,
                                 contentDescription = "Delete selected",
-                                tint = MaterialTheme.colorScheme.error
+                                tint = CarbonTokens.ErrorText
                             )
                         }
                         IconButton(onClick = onClearSelection) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear selection")
+                            Icon(Icons.Default.Close, contentDescription = "Clear selection", tint = CarbonTokens.TextSecondary)
                         }
                     }
                 }
@@ -204,7 +217,7 @@ fun TasksScreen(
         OutlinedTextField(
             value = state.searchQuery,
             onValueChange = onSearchChange,
-            placeholder = { Text("Search or query (status:!done due:<next7d)") },
+            placeholder = { Text("Search or Query") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.searchQuery.isNotEmpty()) {
@@ -214,145 +227,309 @@ fun TasksScreen(
                 }
             },
             isError = state.queryParseError != null,
-            supportingText = state.queryParseError?.let { err -> { Text(err) } },
+            supportingText = state.queryParseError?.let { err -> { Text(err, color = CarbonTokens.ErrorText) } },
             singleLine = true,
-            shape = RoundedCornerShape(14.dp),
+            shape = RectangleShape,
+            colors = carbonTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 6.dp)
         )
 
-        // Spaces row + Group picker
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(state.spaces.filterNot { it.hidden }) { sp ->
-                FilterChip(
-                    selected = state.selectedSpaceId == sp.slug || state.selectedSpaceId == sp.id,
-                    onClick = { onSpaceSelect(sp.slug) },
-                    label = { Text(sp.name) }
+        val inProjectView = state.isInsideProjectView && !state.selectedProject.isNullOrBlank()
+
+        if (inProjectView) {
+            val projName = state.selectedProject!!
+            val projColor = projectColorMap[projName.lowercase()] ?: CarbonTokens.Interactive
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .background(CarbonTokens.Layer01, RectangleShape)
+                    .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                IconButton(
+                    onClick = onNavigateBack,
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back to Projects",
+                        tint = CarbonTokens.InteractiveOnDark,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .size(10.dp)
+                        .background(projColor, RectangleShape)
+                )
+                Text(
+                    text = projName.uppercase(),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 0.5.sp,
+                    color = CarbonTokens.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
             }
-            item {
-                FilterChip(
+        }
+
+        val activeFilterLabels = remember(
+            state.selectedProject,
+            state.selectedTag,
+            state.selectedContext,
+            state.includeCompleted,
+            state.activeQuickFilterIds,
+            state.activeSpace,
+            inProjectView
+        ) {
+            buildList {
+                if (!inProjectView && !state.selectedProject.isNullOrBlank()) add(state.selectedProject!!)
+                if (!state.selectedTag.isNullOrBlank()) add("#${state.selectedTag}")
+                if (!state.selectedContext.isNullOrBlank()) add("@${state.selectedContext}")
+                if (state.includeCompleted) add("Show Done")
+                val qfMap = state.activeSpace?.quickFilterGroups?.associateBy { it.id }.orEmpty()
+                state.activeQuickFilterIds.forEach { qid ->
+                    add(qfMap[qid]?.name ?: qid)
+                }
+            }
+        }
+        val activeFilterCount = activeFilterLabels.size
+
+        // Uniform 36.dp Control Row: View + Group (+ Show Done inside Project view, or Filters toggle outside Project view)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            val currentViewName = if (state.selectedSpaceId == "__all__") {
+                "All Tasks"
+            } else {
+                state.activeSpace?.name ?: "Today"
+            }
+            CarbonQuickPropertyPill(
+                defaultLabel = "View",
+                activeValue = currentViewName,
+                isDefault = state.selectedSpaceId == "today",
+                showPlusOnDefault = false
+            ) { dismiss ->
+                state.spaces.filterNot { it.hidden }.forEach { sp ->
+                    val isSel = state.selectedSpaceId == sp.slug || state.selectedSpaceId == sp.id
+                    CarbonDropdownMenuItem(
+                        text = sp.name,
+                        selected = isSel
+                    ) {
+                        dismiss()
+                        onSpaceSelect(sp.slug)
+                    }
+                }
+                CarbonDropdownMenuItem(
+                    text = "All Tasks",
                     selected = state.selectedSpaceId == "__all__",
-                    onClick = { onSpaceSelect("__all__") },
-                    label = {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text("All")
-                            if (state.overdueCount > 0) {
-                                Spacer(Modifier.width(6.dp))
-                                Badge { Text(state.overdueCount.toString()) }
+                    trailingCount = state.overdueCount.takeIf { it > 0 }
+                ) {
+                    dismiss()
+                    onSpaceSelect("__all__")
+                }
+            }
+
+            val activeGroupLabel = when (state.listGroupByOverride?.lowercase()) {
+                "none" -> "None"
+                "happensdate" -> "Date"
+                "priority" -> "Priority"
+                "status" -> "Status"
+                "project" -> "Project"
+                "tag" -> "Tag"
+                "file" -> "File"
+                else -> "Auto"
+            }
+            CarbonQuickPropertyPill(
+                defaultLabel = "Group",
+                activeValue = activeGroupLabel,
+                isDefault = state.listGroupByOverride == null,
+                showPlusOnDefault = false
+            ) { dismiss ->
+                listOf(
+                    null to "Space Default",
+                    "none" to "None (Flat)",
+                    "happensDate" to "Date",
+                    "priority" to "Priority",
+                    "status" to "Status",
+                    "project" to "Project",
+                    "tag" to "Tag",
+                    "file" to "File"
+                ).forEach { (key, label) ->
+                    CarbonDropdownMenuItem(
+                        text = label,
+                        selected = state.listGroupByOverride == key
+                    ) {
+                        dismiss()
+                        onGroupByOverride(key)
+                    }
+                }
+            }
+
+            if (inProjectView) {
+                CarbonTogglePill(
+                    label = "Show Done",
+                    selected = state.includeCompleted,
+                    onClick = { onToggleCompletedVisible(!state.includeCompleted) }
+                )
+            } else {
+                val filterPillText = when (activeFilterCount) {
+                    0 -> "Filters"
+                    1 -> activeFilterLabels.first()
+                    else -> "$activeFilterCount Filters"
+                }
+                CarbonTogglePill(
+                    label = filterPillText,
+                    selected = activeFilterCount > 0 || showFiltersBox,
+                    onClick = { showFiltersBox = !showFiltersBox },
+                    trailingContent = {
+                        Icon(
+                            imageVector = if (showFiltersBox) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                            contentDescription = "Toggle filters",
+                            tint = if (activeFilterCount > 0) CarbonTokens.InteractiveOnDark else CarbonTokens.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                )
+            }
+        }
+
+        // Expand-on-click Filters Box (hidden when inside a dedicated Project view)
+        if (!inProjectView && showFiltersBox) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp)
+                    .background(CarbonTokens.Layer01, RectangleShape)
+                    .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape)
+                    .padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (state.projects.isNotEmpty() || state.projectSummaries.isNotEmpty()) {
+                        CarbonProjectDropdownPill(
+                            selectedProject = state.selectedProject,
+                            projects = state.projects,
+                            projectSummaries = state.projectSummaries,
+                            allowClear = true,
+                            label = "Project",
+                            compactDefault = true,
+                            onSelect = onProjectSelect
+                        )
+                    }
+
+                    if (state.allTags.isNotEmpty()) {
+                        val sortedTags = remember(state.tagSummaries, state.allTags) {
+                            if (state.tagSummaries.isNotEmpty()) {
+                                state.tagSummaries
+                                    .sortedWith(
+                                        compareByDescending<dev.taskforge.core.service.MetadataBucket> { it.openCount + it.completedCount }
+                                            .thenBy { it.name.lowercase() }
+                                    )
+                                    .map { it.name to (it.openCount + it.completedCount) }
+                            } else {
+                                state.allTags.map { it to 0 }
+                            }
+                        }
+                        CarbonQuickPropertyPill(
+                            defaultLabel = "Tag",
+                            activeValue = "#${state.selectedTag.orEmpty()}",
+                            isDefault = state.selectedTag.isNullOrBlank()
+                        ) { dismiss ->
+                            CarbonDropdownMenuItem(
+                                text = "All Tags",
+                                selected = state.selectedTag.isNullOrBlank()
+                            ) {
+                                dismiss()
+                                onTagSelect(null)
+                            }
+                            sortedTags.forEach { (tag, count) ->
+                                CarbonDropdownMenuItem(
+                                    text = "#$tag",
+                                    selected = state.selectedTag.equals(tag, ignoreCase = true),
+                                    trailingCount = count.takeIf { it > 0 }
+                                ) {
+                                    dismiss()
+                                    onTagSelect(tag)
+                                }
                             }
                         }
                     }
-                )
-            }
-            item {
-                FilterChip(
-                    selected = state.includeCompleted,
-                    onClick = { onToggleCompletedVisible(!state.includeCompleted) },
-                    label = { Text("Show Done") }
-                )
-            }
-            item {
-                Box {
-                    val activeGroupLabel = when (state.listGroupByOverride?.lowercase()) {
-                        "none" -> "Group: None"
-                        "happensdate" -> "Group: Date"
-                        "priority" -> "Group: Priority"
-                        "status" -> "Group: Status"
-                        "project" -> "Group: Project"
-                        "tag" -> "Group: Tag"
-                        "file" -> "Group: File"
-                        else -> "Group: Auto"
-                    }
-                    AssistChip(
-                        onClick = { showGroupMenu = true },
-                        label = { Text(activeGroupLabel) }
-                    )
-                    DropdownMenu(
-                        expanded = showGroupMenu,
-                        onDismissRequest = { showGroupMenu = false }
-                    ) {
-                        listOf(
-                            null to "Space Default",
-                            "none" to "None (Flat)",
-                            "happensDate" to "Date",
-                            "priority" to "Priority",
-                            "status" to "Status",
-                            "project" to "Project",
-                            "tag" to "Tag",
-                            "file" to "File"
-                        ).forEach { (key, label) ->
-                            DropdownMenuItem(
-                                text = { Text(label) },
-                                onClick = {
-                                    showGroupMenu = false
-                                    onGroupByOverride(key)
+
+                    if (state.allContexts.isNotEmpty()) {
+                        val sortedContexts = remember(state.contextSummaries, state.allContexts) {
+                            if (state.contextSummaries.isNotEmpty()) {
+                                state.contextSummaries
+                                    .sortedWith(
+                                        compareByDescending<dev.taskforge.core.service.MetadataBucket> { it.openCount + it.completedCount }
+                                            .thenBy { it.name.lowercase() }
+                                    )
+                                    .map { it.name to (it.openCount + it.completedCount) }
+                            } else {
+                                state.allContexts.map { it to 0 }
+                            }
+                        }
+                        CarbonQuickPropertyPill(
+                            defaultLabel = "Context",
+                            activeValue = "@${state.selectedContext.orEmpty()}",
+                            isDefault = state.selectedContext.isNullOrBlank()
+                        ) { dismiss ->
+                            CarbonDropdownMenuItem(
+                                text = "All Contexts",
+                                selected = state.selectedContext.isNullOrBlank()
+                            ) {
+                                dismiss()
+                                onContextSelect(null)
+                            }
+                            sortedContexts.forEach { (ctx, count) ->
+                                CarbonDropdownMenuItem(
+                                    text = "@$ctx",
+                                    selected = state.selectedContext.equals(ctx, ignoreCase = true),
+                                    trailingCount = count.takeIf { it > 0 }
+                                ) {
+                                    dismiss()
+                                    onContextSelect(ctx)
                                 }
+                            }
+                        }
+                    }
+
+                    CarbonTogglePill(
+                        label = "Show Done",
+                        selected = state.includeCompleted,
+                        onClick = { onToggleCompletedVisible(!state.includeCompleted) }
+                    )
+                }
+
+                val qfs = state.activeSpace?.quickFilterGroups.orEmpty()
+                if (qfs.isNotEmpty()) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        qfs.forEach { qf ->
+                            val selected = qf.id in state.activeQuickFilterIds
+                            CarbonTogglePill(
+                                label = qf.name,
+                                selected = selected,
+                                onClick = { onQuickFilterToggle(qf.id) }
                             )
                         }
                     }
-                }
-            }
-        }
-
-        // Quick filters for active Space
-        val qfs = state.activeSpace?.quickFilterGroups.orEmpty()
-        if (qfs.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(qfs) { qf ->
-                    FilterChip(
-                        selected = qf.id in state.activeQuickFilterIds,
-                        onClick = { onQuickFilterToggle(qf.id) },
-                        label = { Text(qf.name) }
-                    )
-                }
-            }
-        }
-
-        // Projects, tags & contexts row
-        if (state.projects.isNotEmpty() || state.allTags.isNotEmpty() || state.allContexts.isNotEmpty()) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(state.projects) { proj ->
-                    val selected = state.selectedProject.equals(proj.name, ignoreCase = true)
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onProjectSelect(if (selected) null else proj.name) },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(parseHexColor(proj.colorHex))
-                            )
-                        },
-                        label = { Text(proj.name) }
-                    )
-                }
-                items(state.allTags) { tag ->
-                    val selected = state.selectedTag.equals(tag, ignoreCase = true)
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onTagSelect(if (selected) null else tag) },
-                        label = { Text("#$tag") }
-                    )
-                }
-                items(state.allContexts) { ctx ->
-                    val selected = state.selectedContext.equals(ctx, ignoreCase = true)
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onContextSelect(if (selected) null else ctx) },
-                        label = { Text("@$ctx") }
-                    )
                 }
             }
         }
@@ -365,7 +542,7 @@ fun TasksScreen(
                 Text(
                     text = "No tasks in ${state.activeSpace?.name ?: "All"}",
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = CarbonTokens.TextSecondary
                 )
             }
         } else {
@@ -379,38 +556,44 @@ fun TasksScreen(
                     val isSectionCollapsed = collapsedSections[section.key] == true
                     if (showHeaders) {
                         item(key = "sec-hdr-${section.key}") {
-                            Row(
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable { collapsedSections[section.key] = !isSectionCollapsed }
-                                    .padding(vertical = 4.dp, horizontal = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
+                                    .padding(top = 6.dp)
                             ) {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = section.title,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.Bold,
-                                        color = if (section.key == "0000_overdue") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
-                                    )
-                                    Spacer(Modifier.width(8.dp))
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = MaterialTheme.colorScheme.secondaryContainer
-                                    ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        val isOverdueSec = section.key == "0000_overdue"
                                         Text(
+                                            text = section.title.uppercase(),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            letterSpacing = 0.6.sp,
+                                            color = if (isOverdueSec) CarbonTokens.ErrorText else CarbonTokens.InteractiveOnDark
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        CarbonBadge(
                                             text = "${section.tasks.size}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            containerColor = if (isOverdueSec) CarbonTokens.ErrorSurface else CarbonTokens.Layer02,
+                                            contentColor = if (isOverdueSec) CarbonTokens.ErrorText else CarbonTokens.TextPrimary,
+                                            borderColor = if (isOverdueSec) CarbonTokens.SupportError else CarbonTokens.BorderSubtle
                                         )
                                     }
+                                    Icon(
+                                        imageVector = if (isSectionCollapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
+                                        contentDescription = null,
+                                        tint = CarbonTokens.TextSecondary,
+                                        modifier = Modifier.size(18.dp)
+                                    )
                                 }
-                                Icon(
-                                    imageVector = if (isSectionCollapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
+                                CarbonDivider()
                             }
                         }
                     }
@@ -429,7 +612,7 @@ fun TasksScreen(
                                 expanded = isExpanded,
                                 isSelected = isSelected,
                                 onToggleExpand = { expandedParents[task.id] = !isExpanded },
-                                onToggleComplete = { onToggleTask(task) },
+                                onUpdateStatus = { newStatus -> onUpdateTaskStatus(task, newStatus) },
                                 onClick = {
                                     if (state.selectedTaskIds.isNotEmpty()) {
                                         onToggleSelectTask(task.id)
@@ -442,10 +625,27 @@ fun TasksScreen(
                                 onClickTag = { t -> onTagSelect(if (state.selectedTag.equals(t, true)) null else t) },
                                 onClickContext = { c -> onContextSelect(if (state.selectedContext.equals(c, true)) null else c) },
                                 onClickSubtask = onEditTask,
-                                onToggleSubtask = onToggleTask
+                                onUpdateSubtaskStatus = onUpdateTaskStatus
                             )
                         }
                     }
+                }
+            }
+        }
+    }
+
+    if (showBulkPriorityMenu) {
+        CarbonBottomPickerSheet(
+            title = "Set Priority",
+            onDismiss = { showBulkPriorityMenu = false }
+        ) {
+            TaskPriority.entries.forEach { prio ->
+                CarbonDropdownMenuItem(
+                    text = prio.displayName,
+                    leadingContent = { CarbonPriorityIcon(priority = prio) }
+                ) {
+                    showBulkPriorityMenu = false
+                    onBulkUpdate(TaskMutation(priority = prio))
                 }
             }
         }
@@ -472,17 +672,23 @@ fun TaskCard(
     expanded: Boolean = false,
     isSelected: Boolean = false,
     onToggleExpand: () -> Unit = {},
-    onToggleComplete: () -> Unit,
+    onUpdateStatus: (TaskStatus) -> Unit,
     onClick: () -> Unit,
     onLongClick: () -> Unit = {},
     onClickProject: (String) -> Unit = {},
     onClickTag: (String) -> Unit = {},
     onClickContext: (String) -> Unit = {},
     onClickSubtask: (TaskItem) -> Unit = {},
-    onToggleSubtask: (TaskItem) -> Unit = {}
+    onUpdateSubtaskStatus: (TaskItem, TaskStatus) -> Unit = { _, _ -> }
 ) {
     val todayStr = remember { LocalDate.now().toString() }
     val isOverdue = !task.status.isTerminal && task.dueDate != null && task.dueDate!! < todayStr
+
+    val accentColor = when {
+        isOverdue -> CarbonTokens.SupportError
+        isSelected -> CarbonTokens.Interactive
+        else -> projectColor
+    }
 
     Card(
         modifier = Modifier
@@ -491,215 +697,226 @@ fun TaskCard(
                 onClick = onClick,
                 onLongClick = onLongClick
             ),
-        colors = CardDefaults.cardColors(
+        shape = RectangleShape,
+        border = carbonBorderStroke(
+            color = if (isSelected) CarbonTokens.Interactive else CarbonTokens.BorderSubtle
+        ),
+        colors = carbonCardColors(
             containerColor = when {
-                isSelected -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f)
-                task.status.isTerminal -> MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
-                else -> MaterialTheme.colorScheme.surface
+                isSelected -> CarbonTokens.InfoSurface
+                task.status.isTerminal -> CarbonTokens.Background
+                else -> CarbonTokens.Layer01
             }
         ),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = Alignment.Top) {
-                IconButton(
-                    onClick = onToggleComplete,
-                    modifier = Modifier.size(32.dp)
-                ) {
-                    Icon(
-                        imageVector = if (task.status.isTerminal) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                        contentDescription = "Toggle complete",
-                        tint = when {
-                            task.status == TaskStatus.DONE -> MaterialTheme.colorScheme.primary
-                            task.status == TaskStatus.CANCELLED -> MaterialTheme.colorScheme.outline
-                            isOverdue -> MaterialTheme.colorScheme.error
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        }
-                    )
-                }
-
-                Spacer(Modifier.width(8.dp))
-
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = task.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Medium,
-                        textDecoration = if (task.status.isTerminal) TextDecoration.LineThrough else null,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+        ) {
+            if (accentColor != null) {
+                Box(
+                    modifier = Modifier
+                        .width(CarbonTokens.AccentBarWidth)
+                        .fillMaxHeight()
+                        .background(accentColor)
+                )
+            }
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(12.dp)
+            ) {
+                Row(verticalAlignment = Alignment.Top) {
+                    CarbonTaskStatusBox(
+                        status = task.status,
+                        isOverdue = isOverdue,
+                        boxSize = 18.dp,
+                        touchTargetSize = 28.dp,
+                        onStatusChange = onUpdateStatus
                     )
 
-                    if (!task.description.isNullOrBlank()) {
-                        Spacer(Modifier.height(2.dp))
+                    Spacer(Modifier.width(8.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = task.description!!,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            text = task.title,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Medium,
+                            color = if (task.status.isTerminal) CarbonTokens.TextSecondary else CarbonTokens.TextPrimary,
+                            textDecoration = if (task.status.isTerminal) TextDecoration.LineThrough else null,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis
                         )
+
+                        if (!task.description.isNullOrBlank()) {
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = task.description!!,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CarbonTokens.TextSecondary,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            if (!task.project.isNullOrBlank()) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.clickable { onClickProject(task.project!!) }
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .background(projectColor ?: CarbonTokens.Interactive, RectangleShape)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text(
+                                        text = task.project!!,
+                                        style = CarbonMonoStyle,
+                                        color = CarbonTokens.TextSecondary
+                                    )
+                                }
+                            }
+
+                            if (!task.dueDate.isNullOrBlank()) {
+                                val dueText = buildString {
+                                    append(task.dueDate)
+                                    if (!task.dueTime.isNullOrBlank()) append(" ${task.dueTime}")
+                                    if (task.durationMinutes != null) append(" (${task.durationMinutes}m)")
+                                }
+                                CarbonBadge(
+                                    text = dueText,
+                                    containerColor = if (isOverdue) CarbonTokens.ErrorSurface else CarbonTokens.Layer02,
+                                    contentColor = if (isOverdue) CarbonTokens.ErrorText else CarbonTokens.TextPrimary,
+                                    borderColor = if (isOverdue) CarbonTokens.SupportError else CarbonTokens.BorderSubtle
+                                )
+                            } else if (!task.scheduledDate.isNullOrBlank()) {
+                                val schedText = buildString {
+                                    append("~${task.scheduledDate}")
+                                    if (!task.scheduledTime.isNullOrBlank()) append(" ${task.scheduledTime}")
+                                    if (task.durationMinutes != null) append(" (${task.durationMinutes}m)")
+                                }
+                                CarbonBadge(
+                                    text = schedText,
+                                    containerColor = CarbonTokens.WarningSurface,
+                                    contentColor = CarbonTokens.WarningText,
+                                    borderColor = CarbonTokens.SupportWarning.copy(alpha = 0.45f)
+                                )
+                            }
+
+                            if (task.priority != TaskPriority.NONE) {
+                                CarbonPriorityIcon(priority = task.priority)
+                            }
+
+                            if (task.recurrence != null) {
+                                Icon(
+                                    Icons.Default.Repeat,
+                                    contentDescription = "Recurring",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = CarbonTokens.InteractiveOnDark
+                                )
+                            }
+
+                            if (!task.reminderAt.isNullOrBlank()) {
+                                Icon(
+                                    Icons.Default.Notifications,
+                                    contentDescription = "Reminder set",
+                                    modifier = Modifier.size(14.dp),
+                                    tint = CarbonTokens.WarningText
+                                )
+                            }
+
+                            task.tags.take(3).forEach { tag ->
+                                Text(
+                                    text = "#$tag",
+                                    style = CarbonMonoStyle,
+                                    color = CarbonTokens.InteractiveOnDark,
+                                    modifier = Modifier.clickable { onClickTag(tag) }
+                                )
+                            }
+
+                            task.contexts.take(2).forEach { ctx ->
+                                Text(
+                                    text = "@$ctx",
+                                    style = CarbonMonoStyle,
+                                    color = CarbonTokens.InfoText,
+                                    modifier = Modifier.clickable { onClickContext(ctx) }
+                                )
+                            }
+
+                            task.props.entries.take(2).forEach { (k, v) ->
+                                val vText = (v as? JsonPrimitive)?.content ?: v.toString()
+                                Text(
+                                    text = "$k:$vText",
+                                    style = CarbonMonoStyle,
+                                    color = CarbonTokens.TextSecondary
+                                )
+                            }
+                        }
                     }
 
+                    if (subtasks.isNotEmpty()) {
+                        AssistChip(
+                            onClick = onToggleExpand,
+                            shape = RectangleShape,
+                            colors = carbonAssistChipColors(),
+                            border = carbonAssistChipBorder(),
+                            label = {
+                                Text(
+                                    text = "${subtasks.count { it.status.isTerminal }}/${subtasks.size}",
+                                    style = CarbonMonoStyle
+                                )
+                            },
+                            trailingIcon = {
+                                Icon(
+                                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                    contentDescription = "Expand subtasks",
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                        )
+                    }
+                }
+
+                if (expanded && subtasks.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    CarbonDivider()
                     Spacer(Modifier.height(6.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 36.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        if (!task.project.isNullOrBlank()) {
+                        subtasks.forEach { child ->
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.clickable { onClickProject(task.project!!) }
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onClickSubtask(child) }
+                                    .padding(vertical = 2.dp)
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(CircleShape)
-                                        .background(projectColor ?: MaterialTheme.colorScheme.primary)
+                                CarbonTaskStatusBox(
+                                    status = child.status,
+                                    boxSize = 16.dp,
+                                    touchTargetSize = 24.dp,
+                                    onStatusChange = { newStatus -> onUpdateSubtaskStatus(child, newStatus) }
                                 )
-                                Spacer(Modifier.width(4.dp))
+                                Spacer(Modifier.width(6.dp))
                                 Text(
-                                    text = task.project!!,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    text = child.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (child.status.isTerminal) CarbonTokens.TextSecondary else CarbonTokens.TextPrimary,
+                                    textDecoration = if (child.status.isTerminal) TextDecoration.LineThrough else null
                                 )
                             }
-                        }
-
-                        if (!task.dueDate.isNullOrBlank()) {
-                            Surface(
-                                color = if (isOverdue) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.secondaryContainer,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = buildString {
-                                        append(task.dueDate)
-                                        if (!task.dueTime.isNullOrBlank()) append(" ${task.dueTime}")
-                                        if (task.durationMinutes != null) append(" (${task.durationMinutes}m)")
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isOverdue) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSecondaryContainer,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        } else if (!task.scheduledDate.isNullOrBlank()) {
-                            Surface(
-                                color = MaterialTheme.colorScheme.tertiaryContainer,
-                                shape = RoundedCornerShape(6.dp)
-                            ) {
-                                Text(
-                                    text = buildString {
-                                        append("~${task.scheduledDate}")
-                                        if (!task.scheduledTime.isNullOrBlank()) append(" ${task.scheduledTime}")
-                                        if (task.durationMinutes != null) append(" (${task.durationMinutes}m)")
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-
-                        if (task.priority != TaskPriority.NONE) {
-                            Text(
-                                text = task.priority.emoji ?: task.priority.displayName,
-                                style = MaterialTheme.typography.labelSmall
-                            )
-                        }
-
-                        if (task.recurrence != null) {
-                            Icon(
-                                Icons.Default.Repeat,
-                                contentDescription = "Recurring",
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                        }
-
-                        if (!task.reminderAt.isNullOrBlank()) {
-                            Icon(
-                                Icons.Default.Notifications,
-                                contentDescription = "Reminder set",
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.tertiary
-                            )
-                        }
-
-                        task.tags.take(3).forEach { tag ->
-                            Text(
-                                text = "#$tag",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.clickable { onClickTag(tag) }
-                            )
-                        }
-
-                        task.contexts.take(2).forEach { ctx ->
-                            Text(
-                                text = "@$ctx",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.clickable { onClickContext(ctx) }
-                            )
-                        }
-
-                        task.props.entries.take(2).forEach { (k, v) ->
-                            val vText = (v as? JsonPrimitive)?.content ?: v.toString()
-                            Text(
-                                text = "$k:$vText",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-
-                if (subtasks.isNotEmpty()) {
-                    AssistChip(
-                        onClick = onToggleExpand,
-                        label = { Text("${subtasks.count { it.status.isTerminal }}/${subtasks.size}") },
-                        trailingIcon = {
-                            Icon(
-                                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                contentDescription = "Expand subtasks",
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
-                    )
-                }
-            }
-
-            if (expanded && subtasks.isNotEmpty()) {
-                Spacer(Modifier.height(8.dp))
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(start = 36.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    subtasks.forEach { child ->
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onClickSubtask(child) }
-                                .padding(vertical = 2.dp)
-                        ) {
-                            IconButton(
-                                onClick = { onToggleSubtask(child) },
-                                modifier = Modifier.size(24.dp)
-                            ) {
-                                Icon(
-                                    imageVector = if (child.status.isTerminal) Icons.Default.CheckCircle else Icons.Default.RadioButtonUnchecked,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
-                            Spacer(Modifier.width(6.dp))
-                            Text(
-                                text = child.title,
-                                style = MaterialTheme.typography.bodySmall,
-                                textDecoration = if (child.status.isTerminal) TextDecoration.LineThrough else null
-                            )
                         }
                     }
                 }
@@ -710,34 +927,48 @@ fun TaskCard(
 
 @Composable
 fun VaultConnectPlaceholder(onPickVault: () -> Unit) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(32.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
+            .background(CarbonTokens.Background)
+            .padding(24.dp),
+        contentAlignment = Alignment.Center
     ) {
-        Icon(
-            Icons.Default.FolderOpen,
-            contentDescription = null,
-            modifier = Modifier.size(64.dp),
-            tint = MaterialTheme.colorScheme.primary
-        )
-        Spacer(Modifier.height(16.dp))
-        Text(
-            text = "Connect Your Obsidian Vault",
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(8.dp))
-        Text(
-            text = "Select your Syncthing-synced MyVault folder. TaskForge reads and writes TaskNotes task files and Dataview inline Markdown tasks directly — no cloud account needed.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(Modifier.height(24.dp))
-        Button(onClick = onPickVault) {
-            Text("Choose Vault Folder")
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(CarbonTokens.Layer01, RectangleShape)
+                .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.Start
+        ) {
+            Icon(
+                Icons.Default.FolderOpen,
+                contentDescription = null,
+                modifier = Modifier.size(40.dp),
+                tint = CarbonTokens.InteractiveOnDark
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(
+                text = "Connect Your Obsidian Vault",
+                style = MaterialTheme.typography.headlineSmall,
+                color = CarbonTokens.TextPrimary,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Select your Syncthing-synced MyVault folder. TaskUtil reads and writes TaskNotes task files and Dataview inline Markdown tasks directly — no cloud account needed.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = CarbonTokens.TextSecondary
+            )
+            Spacer(Modifier.height(24.dp))
+            Button(
+                onClick = onPickVault,
+                shape = RectangleShape,
+                colors = carbonPrimaryButtonColors()
+            ) {
+                Text("Choose Vault Folder")
+            }
         }
     }
 }
@@ -758,7 +989,7 @@ fun TaskCardPreview() {
                 source = TaskSource.YamlFile("BeautyTasks/Items/Demo.md")
             ),
             projectColor = Color(0xFFA855F7),
-            onToggleComplete = {},
+            onUpdateStatus = {},
             onClick = {}
         )
     }
