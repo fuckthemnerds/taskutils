@@ -1,21 +1,21 @@
-# Tasker (TaskForge) — IBM Carbon v11 Style Guide
+# Tasker (TaskForge) — Android UI Style Guide
 
-This document defines the visual design system for the **Tasker** Android companion app (`:androidApp`). It aligns Tasker directly with the **IBM Carbon Design System v11 (Gray 100 Dark Theme)** aesthetic established in `rsvp-reader`, adapted for native Jetpack Compose and Android system surfaces.
+This document defines the visual design system for the **Tasker** Android companion app (`:androidApp`). It follows the **Gray 100 Dark Theme** design language, adapted for native Jetpack Compose and Android system surfaces.
 
 ---
 
 ## 1. Design Philosophy
 
-- **Gray 100 Dark-First**: Built on Carbon's `#161616` canvas with high-contrast `#F4F4F4` typography and IBM Blue 60 (`#0F62FE`) interactive accents.
-- **No Material You Overrides**: Dynamic wallpaper color extraction (`dynamicDarkColorScheme` / `dynamicLightColorScheme`) is intentionally disabled so the Carbon palette remains consistent across all devices.
+- **Gray 100 Dark-First**: Built on a `#161616` canvas with high-contrast `#F4F4F4` typography and Blue 60 (`#0F62FE`) interactive accents.
+- **No Material You Overrides**: Dynamic wallpaper color extraction (`dynamicDarkColorScheme` / `dynamicLightColorScheme`) is intentionally disabled so the palette remains consistent across all devices.
 - **Zero-Radius Architectural Geometry**: Every surface—cards, buttons, chips, text fields, dialogs, bottom sheets, FAB, badges, and home screen widgets—uses `0.dp` corner radius (`RectangleShape`).
-- **Flat Layering Over Drop Shadows**: Elevation shadows (`0.dp`) and Material 3 tonal elevation (`0.dp`) are omitted. Visual hierarchy is communicated strictly through Carbon's stepped surface layers (`Background` -> `Layer01` -> `Layer02` -> `Layer03`) paired with `1.dp` hairline borders (`BorderSubtle` `#393939`) and `3.dp`–`4.dp` semantic/project accent strips.
+- **Flat Layering Over Drop Shadows**: Elevation shadows (`0.dp`) and Material 3 tonal elevation (`0.dp`) are omitted. Visual hierarchy is communicated strictly through stepped surface layers (`Background` -> `Layer01` -> `Layer02` -> `Layer03`) paired with `1.dp` hairline borders (`BorderSubtle` `#393939`) and `3.dp`–`4.dp` semantic/project accent strips.
 
 ---
 
-## 2. Color Tokens (Carbon v11 Gray 100)
+## 2. Color Tokens (Gray 100)
 
-| Carbon CSS Token | `CarbonTokens` Constant | Hex | M3 `ColorScheme` Mapping | Usage |
+| CSS Token | `CarbonTokens` Constant | Hex | M3 `ColorScheme` Mapping | Usage |
 |---|---|---|---|---|
 | `--cds-background` | `Background` | `#161616` | `background` | Root app canvas, scaffold background, modal content backdrop |
 | `--cds-background-hover` | `BackgroundHover` | `#262626` | — | Hover/pressed state on root background |
@@ -72,9 +72,9 @@ This document defines the visual design system for the **Tasker** Android compan
 
 ---
 
-## 4. Spacing Scale (Carbon 2x Grid)
+## 4. Spacing Scale (2x Grid)
 
-All layout padding, gaps, and element dimensions derive from Carbon's spacing tokens (`CarbonTokens.Spacing01` .. `Spacing09`):
+All layout padding, gaps, and element dimensions derive from the spacing tokens (`CarbonTokens.Spacing01` .. `Spacing09`):
 
 | Token | Value | Typical Usage |
 |---|---|---|
@@ -86,7 +86,7 @@ All layout padding, gaps, and element dimensions derive from Carbon's spacing to
 | `Spacing06` | `24.dp` | Modal header/footer horizontal padding, empty state spacing |
 | `Spacing07` | `32.dp` | Empty state outer padding |
 | `Spacing08` | `40.dp` | Compact button / chip touch heights |
-| `Spacing09` | `48.dp` | Standard Carbon toolbar / control deck height |
+| `Spacing09` | `48.dp` | Standard toolbar / control deck height |
 
 ---
 
@@ -105,7 +105,7 @@ All layout padding, gaps, and element dimensions derive from Carbon's spacing to
 
 ## 6. Motion
 
-Carbon favors **productive motion**—snappy, purposeful transitions with zero bounce:
+The design favors **productive motion**—snappy, purposeful transitions with zero bounce:
 - **Fast (`70ms`)**: `cubic-bezier(0, 0, 0.38, 0.9)` for micro-interactions (toggles, chip selection, state tints).
 - **Moderate (`150ms`)**: `cubic-bezier(0.2, 0, 0.38, 0.9)` for drawer/sheet transitions and collapsible sections.
 
