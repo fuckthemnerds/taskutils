@@ -95,7 +95,7 @@ private fun runCommand(
             if (jsonOutput) {
                 emitOk(buildJsonObject { put("doctor", prettyJson.encodeToJsonElement(report)) })
             } else {
-                println("TaskForge Doctor ($vaultPath):")
+                println("TaskUtil Doctor ($vaultPath):")
                 println("  Healthy:      ${report.healthy}")
                 println("  Quarantined:  ${report.quarantined}")
                 println("  Preset:       ${report.dialect_preset} (settings.json present=${report.settings_present})")
@@ -153,7 +153,7 @@ private fun runCommand(
                             put("spaces_count", snap.spaces.size)
                         })
                     } else {
-                        println("Initialized TaskForge/Settings/ (preset=${snap.dialect.presetName}, ${snap.spaces.size} spaces)")
+                        println("Initialized taskutil/Settings/ (preset=${snap.dialect.presetName}, ${snap.spaces.size} spaces)")
                     }
                 }
                 else -> runCommand("doctor", rest, jsonOutput, vaultPath, service)
@@ -534,7 +534,7 @@ private fun resolveVaultPath(explicit: String?): Path {
 private fun printHelp() {
     println(
         """
-        tasks - Obsidian TaskForge v3 CLI & MCP Server
+        tasks - Obsidian TaskUtil CLI & MCP Server
 
         Usage:
           tasks [--vault <path>] [--json] <command> [options]
@@ -554,7 +554,7 @@ private fun printHelp() {
           doctor     Report vault health and quarantine status
           settings   init [--preset auto|taskforge|beautytasks] | doctor
           lint       "<inline task line>"
-          projects   List BeautyTasks projects and areas
+          projects   List TaskUtil projects and areas
           kanban     [--by status|project] [--project ...]
           calendar   [--month YYYY-MM] [--date YYYY-MM-DD]
           mcp        Start stdio JSON-RPC 2.0 MCP server (48+ tools)

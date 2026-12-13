@@ -31,7 +31,7 @@ class McpServerTest {
 
         val initResp = server.handleLine("""{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}""")
         assertNotNull(initResp)
-        assertTrue(initResp.contains("taskforge-obsidian"))
+        assertTrue(initResp.contains("taskutil-obsidian"))
         assertNull(server.handleLine("""{"jsonrpc":"2.0","method":"notifications/initialized"}"""))
 
         val toolsResp = json.parseToJsonElement(

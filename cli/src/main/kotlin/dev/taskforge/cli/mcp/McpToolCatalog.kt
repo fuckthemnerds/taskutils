@@ -319,7 +319,7 @@ object McpToolCatalog {
         ), listOf("space_id", "filter_id")))
 
         // 48 + convenience aliases
-        add(tool("init_vault_settings", "Initialize TaskForge/Settings/ in the vault (settings.json, spaces/, dialect.json, agents.md).", mapOf(
+        add(tool("init_vault_settings", "Initialize taskutil/Settings/ in the vault (settings.json, spaces/, dialect.json, agents.md).", mapOf(
             "preset" to s("auto|taskforge|beautytasks")
         )))
         add(tool("list_tasks", "List and filter tasks (convenience wrapper around query_tasks).", mapOf(

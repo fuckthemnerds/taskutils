@@ -116,7 +116,7 @@ class McpServer(
                     putJsonObject("resources") { put("listChanged", false) }
                 }
                 putJsonObject("serverInfo") {
-                    put("name", "taskforge-obsidian")
+                    put("name", "taskutil-obsidian")
                     put("version", "3.1.2")
                 }
             }
