@@ -1,4 +1,6 @@
 {
   "version": "1.0.0",
-  "hashes": {}
+  "hashes": {
+    "x86_64-linux": "sha256-uhHuh2dZQ+3NYln8zBEZmG45tfbfGLsDjrOV2gUD6MY="
+  }
 }
