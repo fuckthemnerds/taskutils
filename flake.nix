@@ -172,6 +172,7 @@
           meta = {
             description = "TaskUtil CLI & MCP server for Obsidian vault tasks";
             mainProgram = "tasks";
+            license = pkgs.lib.licenses.gpl2Plus;
           };
         });
 

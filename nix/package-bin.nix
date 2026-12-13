@@ -50,6 +50,7 @@ in
       description = "TaskUtil CLI & MCP server for Obsidian vault tasks (prebuilt binary)";
       homepage = "https://github.com/fuckthemnerds/tasker";
       mainProgram = "tasks";
+      license = lib.licenses.gpl2Plus;
       platforms = builtins.attrNames release.hashes;
       sourceProvenance = with lib.sourceTypes; [binaryNativeCode];
     };

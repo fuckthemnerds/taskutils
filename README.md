@@ -89,4 +89,10 @@ Full reference: [docs/CLI.md](docs/CLI.md). Query syntax:
 - **IBM Carbon Design System** – the Android app's visual design language.
 - **Syncthing** – file synchronization used to share the vault between devices.
 - **Google Calendar** – the device calendar integration on Android.
+
+## License
+
+GPL-2.0-or-later (see [LICENSE](LICENSE)). The bundled iA Writer Quattro
+font is under the SIL Open Font License (see
+[docs/licenses/iAWriterQuattro-OFL.txt](docs/licenses/iAWriterQuattro-OFL.txt)).
 - **rsvp-reader** – the Carbon-aesthetic reference behind the Android style guide.
