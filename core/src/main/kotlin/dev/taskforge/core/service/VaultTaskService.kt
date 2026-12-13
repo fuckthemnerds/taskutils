@@ -1123,9 +1123,9 @@ class VaultTaskService(
     private suspend fun parseEntry(entry: VaultFileEntry, dialect: VaultDialect): CachedFileParse {
         val content = storage.readText(entry.relativePath).orEmpty()
         val normalized = entry.relativePath.replace('\\', '/')
-        val projDir = dialect.tasknotes.projectsFolder?.trim('/') ?: BEAUTY_PROJECTS_DIR
+        val projDir = dialect.tasknotes.projectsFolder?.trim('/') ?: TASKUTIL_PROJECTS_DIR
 
-        if (normalized.startsWith("$projDir/") || normalized.startsWith("$BEAUTY_PROJECTS_DIR/")) {
+        if (normalized.startsWith("$projDir/") || normalized.startsWith("$TASKUTIL_PROJECTS_DIR/") || normalized.startsWith("$BEAUTY_PROJECTS_DIR/")) {
             val project = YamlTaskCodec.parseProject(normalized, content)
             return CachedFileParse(entry.lastModifiedMillis, entry.sizeBytes, dialect.presetName, emptyList(), project)
         }
@@ -1165,7 +1165,10 @@ class VaultTaskService(
         val normalized = relativePath.replace('\\', '/').trimStart('/')
         val segments = normalized.split('/').filter { it.isNotEmpty() }
         val hasHiddenSegment = segments.any { it.startsWith(".") }
-        val inSettings = normalized == "TaskForge/Settings" || normalized.startsWith("TaskForge/Settings/")
+        val inSettings = normalized == "taskutil/Settings" ||
+            normalized.startsWith("taskutil/Settings/") ||
+            normalized == "TaskForge/Settings" ||
+            normalized.startsWith("TaskForge/Settings/")
         val isConflict = VaultStorageAdapter.isSyncConflictFilename(normalized)
         val isExcluded = VaultStorageAdapter.isIgnoredForTaskScan(
             normalized,
@@ -1185,6 +1188,7 @@ class VaultTaskService(
     }
 
     companion object {
+        const val TASKUTIL_PROJECTS_DIR = "taskutil/Projects"
         const val BEAUTY_ROOT = "BeautyTasks"
         const val BEAUTY_ITEMS_DIR = "BeautyTasks/Items"
         const val BEAUTY_PROJECTS_DIR = "BeautyTasks/Projects"

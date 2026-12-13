@@ -56,6 +56,8 @@ interface VaultStorageAdapter {
             if (firstSegment in IGNORED_ROOT_DIRS ||
                 normalized.contains("/.obsidian/") ||
                 normalized.contains("/.trash/") ||
+                normalized == "taskutil/Settings" ||
+                normalized.startsWith("taskutil/Settings/") ||
                 normalized == "TaskForge/Settings" ||
                 normalized.startsWith("TaskForge/Settings/")
             ) {

@@ -43,6 +43,7 @@ class VaultConfigManager(
     suspend fun loadState(hasBeautyTasksFolderHint: Boolean? = null): LoadedVaultConfig {
         val settingsPath = when {
             storage.readText(SETTINGS_FILE) != null -> SETTINGS_FILE
+            storage.readText(LEGACY_TASKFORGE_SETTINGS_FILE) != null -> LEGACY_TASKFORGE_SETTINGS_FILE
             storage.readText(LEGACY_SETTINGS_FILE) != null -> LEGACY_SETTINGS_FILE
             else -> null
         }
@@ -294,8 +295,8 @@ class VaultConfigManager(
 
     private fun buildAgentsGuide(dialect: VaultDialect, spaces: List<SpaceDefinition>, nowIso: String): String {
         return """
-            # Agents Guide — TaskForge Vault
-            <!-- taskforge:generated-by app=TaskForge version=3.1.2 schema=1 -->
+            # Agents Guide — TaskUtil Vault
+            <!-- taskforge:generated-by app=TaskUtil version=3.1.2 schema=1 -->
             <!-- taskforge:generated-at $nowIso -->
 
             - Dialect preset: `${dialect.presetName}`
@@ -307,8 +308,9 @@ class VaultConfigManager(
     }
 
     companion object {
-        const val SETTINGS_DIR = "TaskForge/Settings"
+        const val SETTINGS_DIR = "taskutil/Settings"
         const val SETTINGS_FILE = "$SETTINGS_DIR/settings.json"
+        const val LEGACY_TASKFORGE_SETTINGS_FILE = "TaskForge/Settings/settings.json"
         const val LEGACY_SETTINGS_FILE = ".taskforge/settings.json"
         const val SPACES_DIR = "$SETTINGS_DIR/spaces"
         const val SPACE_DELETIONS_FILE = "$SETTINGS_DIR/space-deletions.json"

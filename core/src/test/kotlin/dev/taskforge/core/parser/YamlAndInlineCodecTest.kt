@@ -157,7 +157,7 @@ class YamlAndInlineCodecTest {
         assertTrue(content.contains("Single origin beans"))
         assertFalse(content.contains("type: task"))
 
-        val reparsed = YamlTaskCodec.parseTask("Tasks/Buy coffee.md", content)
+        val reparsed = YamlTaskCodec.parseTask("taskutil/Buy coffee.md", content)
         assertNotNull(reparsed)
         assertEquals("Buy coffee", reparsed.title)
         assertEquals("Miscellaneous", reparsed.project)

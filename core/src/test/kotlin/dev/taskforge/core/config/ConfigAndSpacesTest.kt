@@ -55,18 +55,18 @@ class ConfigAndSpacesTest {
         assertEquals("taskforge", initLoaded.dialect.presetName)
         assertEquals(6, initLoaded.spaces.size)
         assertIs<SettingsHealth.Healthy>(initLoaded.health)
-        assertTrue(Files.exists(tempDir.resolve("TaskForge/Settings/dialect.json")))
-        assertTrue(Files.exists(tempDir.resolve("TaskForge/Settings/spaces.json")))
-        assertTrue(Files.exists(tempDir.resolve("TaskForge/Settings/agents.md")))
+        assertTrue(Files.exists(tempDir.resolve("taskutil/Settings/dialect.json")))
+        assertTrue(Files.exists(tempDir.resolve("taskutil/Settings/spaces.json")))
+        assertTrue(Files.exists(tempDir.resolve("taskutil/Settings/agents.md")))
 
         // Delete a space via tombstone
         assertTrue(manager.deleteSpace("cancelled"))
         val afterDelete = manager.loadState()
         assertEquals(5, afterDelete.spaces.size)
-        assertTrue(Files.exists(tempDir.resolve("TaskForge/Settings/space-deletions.json")))
+        assertTrue(Files.exists(tempDir.resolve("taskutil/Settings/space-deletions.json")))
 
         // Break settings.json -> Quarantine
-        Files.writeString(tempDir.resolve("TaskForge/Settings/settings.json"), "{ invalid json")
+        Files.writeString(tempDir.resolve("taskutil/Settings/settings.json"), "{ invalid json")
         val quarantined = manager.loadState()
         assertIs<SettingsHealth.Quarantined>(quarantined.health)
     }

@@ -45,9 +45,9 @@ data class TaskNotesFieldNames(
 @Serializable
 data class TaskNotesDialectConfig(
     val enabled: Boolean = true,
-    val folder: String = "Tasks",
-    val projectsFolder: String? = null,
-    val archiveFolder: String = "Tasks/Archive",
+    val folder: String = "taskutil",
+    val projectsFolder: String? = "taskutil/Projects",
+    val archiveFolder: String = "taskutil/Archive",
     val identificationMethod: String = "property",
     val identificationPropertyName: String? = "status",
     val identificationPropertyValue: String? = null,
@@ -115,20 +115,20 @@ data class InlineDialectConfig(
 
 @Serializable
 data class ArchiveDialectConfig(
-    val inlineArchiveFile: String = "TaskForge-Archive.md",
+    val inlineArchiveFile: String = "taskutil/TaskUtil-Archive.md",
     val archiveToSameFile: Boolean = false,
     val archiveSameFileSectionHeader: String = "## Archived",
     val fromSectionPrefix: String = "## From:",
-    val taskNotesArchiveFolder: String = "Tasks/Archive"
+    val taskNotesArchiveFolder: String = "taskutil/Archive"
 )
 
 @Serializable
 data class NewTaskDefaultsDialectConfig(
     val includeCreatedDateOnNewTasks: Boolean = true,
-    val inlineFile: String = "TaskForge.md",
+    val inlineFile: String = "taskutil/TaskUtil.md",
     val inlineHeader: String? = null,
     val stampTaskIds: Boolean = true,
-    val taskNotesFolder: String = "Tasks",
+    val taskNotesFolder: String = "taskutil",
     val useDailyNote: Boolean = false,
     val useTaskNotesAsDefault: Boolean = true
 )
@@ -351,7 +351,7 @@ data class VaultDialect(
                 else -> InlineFormatStyle.DATAVIEW
             }
 
-            val folder = tn.task_notes_default_folder ?: "Tasks"
+            val folder = tn.task_notes_default_folder ?: "taskutil"
             val isBeauty = folder.startsWith("BeautyTasks", ignoreCase = true) ||
                 tn.task_notes_property_name == "type" && tn.task_notes_property_value == "task"
 
@@ -361,8 +361,8 @@ data class VaultDialect(
                 tasknotes = TaskNotesDialectConfig(
                     enabled = tn.task_notes_enabled ?: true,
                     folder = folder,
-                    projectsFolder = ex.default_project_folder ?: if (isBeauty) "BeautyTasks/Projects" else null,
-                    archiveFolder = tn.task_notes_archive_folder ?: "Tasks/Archive",
+                    projectsFolder = ex.default_project_folder ?: if (isBeauty) "BeautyTasks/Projects" else "taskutil/Projects",
+                    archiveFolder = tn.task_notes_archive_folder ?: "taskutil/Archive",
                     identificationMethod = tn.task_notes_identification_method ?: "property",
                     identificationPropertyName = tn.task_notes_property_name ?: "status",
                     identificationPropertyValue = tn.task_notes_property_value,
@@ -404,15 +404,15 @@ data class VaultDialect(
                     statusNames = names
                 ),
                 archive = ArchiveDialectConfig(
-                    inlineArchiveFile = gen.archived_tasks_file ?: "TaskForge-Archive.md",
+                    inlineArchiveFile = gen.archived_tasks_file ?: "taskutil/TaskUtil-Archive.md",
                     archiveToSameFile = tn.archive_to_same_file,
                     archiveSameFileSectionHeader = tn.archive_same_file_section_header ?: "## Archived",
                     fromSectionPrefix = tn.archive_from_section_prefix ?: "## From:",
-                    taskNotesArchiveFolder = tn.task_notes_archive_folder ?: "Tasks/Archive"
+                    taskNotesArchiveFolder = tn.task_notes_archive_folder ?: "taskutil/Archive"
                 ),
                 newTaskDefaults = NewTaskDefaultsDialectConfig(
                     includeCreatedDateOnNewTasks = settings.taskDefaults.include_created_date_on_new_tasks,
-                    inlineFile = ex.new_tasks_file ?: "TaskForge.md",
+                    inlineFile = ex.new_tasks_file ?: "taskutil/TaskUtil.md",
                     inlineHeader = ex.new_tasks_header,
                     stampTaskIds = gen.stamp_task_ids ?: true,
                     taskNotesFolder = folder,

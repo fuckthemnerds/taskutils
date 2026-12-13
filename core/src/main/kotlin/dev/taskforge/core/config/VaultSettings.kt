@@ -23,7 +23,7 @@ data class AgentContractSettings(
 data class ExclusionsSettings(
     val attachments_folder: String? = null,
     val daily_note_template_path: String? = null,
-    val default_project_folder: String? = null,
+    val default_project_folder: String? = "taskutil/Projects",
     val excluded_content_strings: List<String> = emptyList(),
     val excluded_filename_patterns: List<String> = emptyList(),
     val excluded_folders: List<String> = emptyList(),
@@ -33,7 +33,7 @@ data class ExclusionsSettings(
     val meeting_note_format: String = "[Meetings/]YYYY-MM-DD {{title}}",
     val meeting_note_template_path: String? = null,
     val new_notes_folder: String? = null,
-    val new_tasks_file: String? = "TaskForge.md",
+    val new_tasks_file: String? = "taskutil/TaskUtil.md",
     val new_tasks_header: String? = null,
     val prefer_shortest_wikilink_path: Boolean = true,
     val required_tags: List<String> = emptyList()
@@ -42,7 +42,7 @@ data class ExclusionsSettings(
 @Serializable
 data class GeneralSettings(
     val allow_editing_task_timestamps: Boolean = false,
-    val archived_tasks_file: String? = "TaskForge-Archive.md",
+    val archived_tasks_file: String? = "taskutil/TaskUtil-Archive.md",
     val complete_parent_with_last_subtask: Boolean = true,
     val default_quick_add_list_id: String? = null,
     val first_day_of_week: Int = 0,
@@ -153,10 +153,10 @@ data class TaskNotesSettings(
     val archive_to_same_file: Boolean = false,
     val parse_task_notes_body_inline_tasks: Boolean = false,
     val task_file_parent_encoding: String = "projectsLink",
-    val task_notes_archive_folder: String? = "Tasks/Archive",
+    val task_notes_archive_folder: String? = "taskutil/Archive",
     val task_notes_body_template: String? = "",
     val task_notes_custom_filename_template: String? = "{title}",
-    val task_notes_default_folder: String? = "Tasks",
+    val task_notes_default_folder: String? = "taskutil",
     val task_notes_enabled: Boolean? = true,
     val task_notes_field_complete_instances: String? = "complete_instances",
     val task_notes_field_completed_date: String? = "completedDate",
@@ -252,7 +252,7 @@ object VaultSettingsCodec {
         ),
         exclusions = ExclusionsSettings(
             default_project_folder = "BeautyTasks/Projects",
-            new_tasks_file = "TaskForge.md"
+            new_tasks_file = "taskutil/TaskUtil.md"
         )
     )
 }

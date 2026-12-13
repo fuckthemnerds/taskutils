@@ -87,7 +87,7 @@ class VaultTaskServiceTest {
         assertTrue(studiaContent.contains("[due:: 2026-12-18]"))
         assertTrue(studiaContent.contains("- [x] Weekly review"))
         assertTrue(studiaContent.contains("[completion:: 2026-12-11]"))
-        assertTrue(Files.exists(tempDir.resolve("Tasks/Birthday.md")))
+        assertTrue(Files.exists(tempDir.resolve("taskutil/Birthday.md")))
 
         val kanban = service.buildKanban(KanbanGroupBy.PROJECT)
         assertTrue(kanban.any { it.title == "Uniwersytet" && it.tasks.isNotEmpty() })
@@ -110,7 +110,7 @@ class VaultTaskServiceTest {
             service.createTask(
                 NewTaskRequest(
                     title = "Should fail 2",
-                    inlineFileRelativePath = "TaskForge/Settings/notes.md"
+                    inlineFileRelativePath = "taskutil/Settings/notes.md"
                 )
             )
         }.exceptionOrNull()
