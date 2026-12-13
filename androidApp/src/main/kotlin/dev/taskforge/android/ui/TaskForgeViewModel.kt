@@ -75,6 +75,8 @@ data class TaskForgeUiState(
     val selectedProject: String? = null,
     val selectedTag: String? = null,
     val selectedContext: String? = null,
+    val isInsideProjectView: Boolean = false,
+    val navDepth: Int = 0,
     val searchQuery: String = "",
     val includeCompleted: Boolean = false,
     val selectedTaskIds: Set<String> = emptySet(),
@@ -100,7 +102,22 @@ data class TaskForgeUiState(
         get() = allTasks.flatMap { it.contexts }.distinct().sorted()
     val activeSpace: SpaceDefinition?
         get() = spaces.firstOrNull { it.slug == selectedSpaceId || it.id == selectedSpaceId }
+    val canNavigateBack: Boolean
+        get() = selectedTaskIds.isNotEmpty() || navDepth > 0 || activeTab != AppTab.TASKS
 }
+
+private data class NavHistoryEntry(
+    val activeTab: AppTab,
+    val selectedSpaceId: String,
+    val selectedProject: String?,
+    val selectedTag: String?,
+    val selectedContext: String?,
+    val isInsideProjectView: Boolean,
+    val kanbanGroupBy: KanbanGroupBy,
+    val listGroupByOverride: String?,
+    val includeCompleted: Boolean,
+    val searchQuery: String
+)
 
 class TaskForgeViewModel(application: Application) : AndroidViewModel(application) {
     private val prefs = VaultPreferences(application)
@@ -108,6 +125,7 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     private var currentStorageSignature: String? = null
     private var pendingDeepLinkTaskRef: String? = null
     private var lastRefreshCompletedMillis: Long = 0L
+    private val navHistory = ArrayDeque<NavHistoryEntry>()
 
     private val _uiState = MutableStateFlow(TaskForgeUiState())
     val uiState: StateFlow<TaskForgeUiState> = _uiState.asStateFlow()
@@ -290,23 +308,103 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    private fun pushNavHistory(current: TaskForgeUiState) {
+        val snap = NavHistoryEntry(
+            activeTab = current.activeTab,
+            selectedSpaceId = current.selectedSpaceId,
+            selectedProject = current.selectedProject,
+            selectedTag = current.selectedTag,
+            selectedContext = current.selectedContext,
+            isInsideProjectView = current.isInsideProjectView,
+            kanbanGroupBy = current.kanbanGroupBy,
+            listGroupByOverride = current.listGroupByOverride,
+            includeCompleted = current.includeCompleted,
+            searchQuery = current.searchQuery
+        )
+        if (navHistory.lastOrNull() != snap) {
+            if (navHistory.size >= 25) navHistory.removeFirst()
+            navHistory.addLast(snap)
+        }
+    }
+
+    fun navigateBack(): Boolean {
+        val current = _uiState.value
+        if (current.selectedTaskIds.isNotEmpty()) {
+            _uiState.update { it.copy(selectedTaskIds = emptySet()) }
+            return true
+        }
+        if (navHistory.isNotEmpty()) {
+            val prev = navHistory.removeLast()
+            _uiState.update {
+                recomputeDerived(
+                    it.copy(
+                        activeTab = prev.activeTab,
+                        selectedSpaceId = prev.selectedSpaceId,
+                        selectedProject = prev.selectedProject,
+                        selectedTag = prev.selectedTag,
+                        selectedContext = prev.selectedContext,
+                        isInsideProjectView = prev.isInsideProjectView,
+                        kanbanGroupBy = prev.kanbanGroupBy,
+                        listGroupByOverride = prev.listGroupByOverride,
+                        includeCompleted = prev.includeCompleted,
+                        searchQuery = prev.searchQuery,
+                        navDepth = navHistory.size,
+                        selectedTaskIds = emptySet()
+                    )
+                )
+            }
+            return true
+        }
+        if (current.activeTab != AppTab.TASKS || current.isInsideProjectView) {
+            _uiState.update {
+                recomputeDerived(
+                    it.copy(
+                        activeTab = AppTab.TASKS,
+                        isInsideProjectView = false,
+                        selectedProject = if (it.isInsideProjectView) null else it.selectedProject,
+                        navDepth = 0
+                    )
+                )
+            }
+            return true
+        }
+        return false
+    }
+
     fun selectTab(tab: AppTab) {
-        _uiState.update { it.copy(activeTab = tab) }
+        val current = _uiState.value
+        if (current.activeTab == tab && !current.isInsideProjectView) return
+        pushNavHistory(current)
+        _uiState.update {
+            recomputeDerived(
+                it.copy(
+                    activeTab = tab,
+                    isInsideProjectView = false,
+                    selectedProject = if (tab == AppTab.TASKS && it.isInsideProjectView) null else it.selectedProject,
+                    navDepth = navHistory.size
+                )
+            )
+        }
     }
 
     fun selectSpace(spaceId: String) {
+        val current = _uiState.value
+        if (current.selectedSpaceId == spaceId) return
+        pushNavHistory(current)
         _uiState.update {
             recomputeDerived(
                 it.copy(
                     selectedSpaceId = spaceId,
                     activeQuickFilterIds = emptySet(),
-                    selectedTaskIds = emptySet()
+                    selectedTaskIds = emptySet(),
+                    navDepth = navHistory.size
                 )
             )
         }
     }
 
     fun openSpaceInTasks(spaceId: String) {
+        pushNavHistory(_uiState.value)
         _uiState.update {
             recomputeDerived(
                 it.copy(
@@ -316,7 +414,9 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
                     selectedProject = null,
                     selectedTag = null,
                     selectedContext = null,
-                    selectedTaskIds = emptySet()
+                    isInsideProjectView = false,
+                    selectedTaskIds = emptySet(),
+                    navDepth = navHistory.size
                 )
             )
         }
@@ -335,7 +435,14 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun setProjectFilter(project: String?) {
-        _uiState.update { recomputeDerived(it.copy(selectedProject = project)) }
+        _uiState.update {
+            recomputeDerived(
+                it.copy(
+                    selectedProject = project,
+                    isInsideProjectView = if (project == null) false else it.isInsideProjectView
+                )
+            )
+        }
     }
 
     fun setTagFilter(tag: String?) {
@@ -347,6 +454,7 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun openProjectTasks(projectName: String) {
+        pushNavHistory(_uiState.value)
         _uiState.update {
             recomputeDerived(
                 it.copy(
@@ -355,25 +463,31 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
                     selectedProject = projectName,
                     selectedTag = null,
                     selectedContext = null,
-                    includeCompleted = false
+                    isInsideProjectView = true,
+                    includeCompleted = false,
+                    navDepth = navHistory.size
                 )
             )
         }
     }
 
     fun openProjectKanban(projectName: String) {
+        pushNavHistory(_uiState.value)
         _uiState.update {
             recomputeDerived(
                 it.copy(
                     activeTab = AppTab.KANBAN,
                     kanbanGroupBy = KanbanGroupBy.STATUS,
-                    selectedProject = projectName
+                    selectedProject = projectName,
+                    isInsideProjectView = false,
+                    navDepth = navHistory.size
                 )
             )
         }
     }
 
     fun openTagTasks(tag: String) {
+        pushNavHistory(_uiState.value)
         _uiState.update {
             recomputeDerived(
                 it.copy(
@@ -382,13 +496,16 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
                     selectedTag = tag,
                     selectedProject = null,
                     selectedContext = null,
-                    includeCompleted = false
+                    isInsideProjectView = false,
+                    includeCompleted = false,
+                    navDepth = navHistory.size
                 )
             )
         }
     }
 
     fun openContextTasks(ctx: String) {
+        pushNavHistory(_uiState.value)
         _uiState.update {
             recomputeDerived(
                 it.copy(
@@ -397,7 +514,9 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
                     selectedContext = ctx,
                     selectedProject = null,
                     selectedTag = null,
-                    includeCompleted = false
+                    isInsideProjectView = false,
+                    includeCompleted = false,
+                    navDepth = navHistory.size
                 )
             )
         }
@@ -880,7 +999,7 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
                 task.tags.any { it.equals(state.selectedTag.removePrefix("#"), ignoreCase = true) }
             val ctxOk = state.selectedContext.isNullOrBlank() ||
                 task.contexts.any { it.equals(state.selectedContext.removePrefix("@"), ignoreCase = true) }
-            val doneOk = state.includeCompleted || state.selectedSpaceId == "__all__" ||
+            val doneOk = state.includeCompleted ||
                 space?.slug in setOf("completed-today", "cancelled", "kanban") || !task.status.isTerminal
             projOk && tagOk && ctxOk && doneOk
         }
