@@ -1,25 +1,69 @@
-# TaskForge for Obsidian (v3 Architecture)
+# TaskForge
 
-Local-first TaskForge clone for Obsidian vaults (`/home/sisyphus/Storage-Syncthing/obsidian/MyVault` and TaskNotes/TaskForge v3 vaults), featuring:
+Local-first task management for Obsidian vaults: a shared Kotlin core, a
+CLI + MCP server, a native Android companion app, and an Obsidian plugin. The
+vault (plain markdown and JSON) is the source of truth; no server or database is
+involved.
 
-- **`:core`**: Kotlin library for `TaskForge/Settings/` (`settings.json`, `spaces/*.json`, `dialect.json`, `spaces.json`, `agents.md`, quarantine safety), 10-status & 6-priority task models, dialect-aware **TaskNotes task-file** (`Tasks/*.md`, with legacy `BeautyTasks` read support) and **Dataview inline Markdown** (`[key:: value]` default, with Obsidian Tasks emoji read support) codecs, full **TaskForge Query DSL** (45+ tokens, boolean `AND`/`OR`/`NOT`, typed `prop:`/`note-prop:`), and block-level note/meeting services.
-- **`:cli`**: Linux CLI (`./tasks`) and stdio JSON-RPC 2.0 **MCP server** exposing 48+ tools (`query_tasks`, `add_task`, `update_task`, `complete_task`, `bulk_*`, `read_note`, `patch_note_block`, `list_meeting_notes`, `list_spaces`, `set_space`, `doctor`, etc.).
-- **`:androidApp`**: Native Android companion app (Kotlin + Jetpack Compose + SAF + AlarmManager + WorkManager + Device Calendar) with Space chips, Quick Filter chips, Query DSL search, Kanban board, Calendar Planner, and TaskForge Settings support.
+## Components
 
-## Building & Testing (NixOS)
+| Component | Description |
+|---|---|
+| [`core/`](core) | Kotlin library: vault config, task models, YAML and inline codecs, query DSL, services, storage abstraction |
+| [`cli/`](cli) | `tasks` CLI and stdio JSON-RPC MCP server with 53 tools |
+| [`androidApp/`](androidApp) | Android app ("Tasker"): Jetpack Compose, SAF vault access, reminders, widgets, calendar sync |
+| [`obsidian-plugin/`](obsidian-plugin) | Standalone Obsidian plugin ("TaskUtil") with list, Kanban, and calendar views |
 
-All Gradle builds and tests run inside the pinned Nix environment:
+Supported vault dialects: TaskForge/TaskUtil (`taskutil/Settings/`) and the legacy
+preset (`BeautyTasks/`). Task files can be YAML frontmatter notes or
+inline markdown checkboxes (bracket fields `[key:: value]` or emoji).
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | System overview, modules, design principles |
+| [docs/CLI.md](docs/CLI.md) | Every `tasks` command, flag, output format, exit code |
+| [docs/MCP_SERVER.md](docs/MCP_SERVER.md) | MCP transport, methods, resources, all 53 tools |
+| [docs/QUERY_DSL.md](docs/QUERY_DSL.md) | Query grammar, 47 tokens, date/list/property expressions |
+| [docs/VAULT_FORMAT.md](docs/VAULT_FORMAT.md) | settings.json, spaces, task file formats, quick capture grammar |
+| [docs/CORE.md](docs/CORE.md) | Core library APIs and internals |
+| [docs/ANDROID_APP.md](docs/ANDROID_APP.md) | Android app architecture and features |
+| [docs/OBSIDIAN_PLUGIN.md](docs/OBSIDIAN_PLUGIN.md) | Plugin install, views, settings, file format |
+| [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Build, test, toolchain, artifacts |
+| [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md) | Android UI design system (Gray 100) |
+
+## Quick start
+
+Builds and tests run inside the pinned Nix environment:
 
 ```bash
-/home/sisyphus/projects/tasks/scripts/nix-gradle.sh \
-  :core:test :cli:test :androidApp:testDebugUnitTest :cli:installDist :androidApp:assembleDebug
+scripts/nix-gradle.sh :core:test :cli:test :androidApp:testDebugUnitTest
+scripts/nix-gradle.sh :cli:installDist :androidApp:assembleDebug
 ```
 
-Artifacts:
-- Android Debug APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`
-- CLI / MCP Launcher: `./tasks` (`cli/build/install/tasks/bin/tasks`)
+To run or install the CLI/MCP server declaratively via Nix (built from source,
+no Android SDK needed):
 
-## CLI & Query DSL Examples
+```bash
+nix run .# -- --help
+nix profile install .#
+```
+
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md#nix-package-declarative-cli-install).
+
+Artifacts:
+
+- Android debug APK: `androidApp/build/outputs/apk/debug/androidApp-debug.apk`
+- CLI/MCP launcher: `./tasks` (`cli/build/install/tasks/bin/tasks`)
+- Nix package: `./result/bin/tasks` (after `nix build .#tasks`)
+
+See [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) for prerequisites and details.
+
+## CLI examples
+
+The vault is resolved from `--vault`, then `TASKFORGE_VAULT`, then the default
+vault path, then the working directory.
 
 ```bash
 ./tasks doctor --json
@@ -30,3 +74,18 @@ Artifacts:
 ./tasks done <id>
 ./tasks mcp
 ```
+
+Full reference: [docs/CLI.md](docs/CLI.md). Query syntax:
+[docs/QUERY_DSL.md](docs/QUERY_DSL.md).
+
+## References / Inspired by
+
+- **Obsidian** – the markdown vault platform this project integrates with.
+- **TaskNotes** – YAML frontmatter task-note conventions.
+- **Obsidian Tasks** – emoji-based inline task syntax.
+- **Dataview** – bracket-field inline metadata (`[key:: value]`).
+- **BeautyTasks** – the legacy vault layout and dialect.
+- **IBM Carbon Design System** – the Android app's visual design language.
+- **Syncthing** – file synchronization used to share the vault between devices.
+- **Google Calendar** – the device calendar integration on Android.
+- **rsvp-reader** – the Carbon-aesthetic reference behind the Android style guide.
