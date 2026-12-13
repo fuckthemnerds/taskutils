@@ -777,21 +777,34 @@ class TaskForgeViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun toggleComplete(task: TaskItem) {
-        val service = currentService ?: return
+    fun setTaskStatus(task: TaskItem, newStatus: TaskStatus) {
+        if (task.status == newStatus) return
+        // Optimistic immediate UI update
+        _uiState.update { state ->
+            val updatedTasks = state.allTasks.map { if (it.id == task.id) it.copy(status = newStatus) else it }
+            recomputeDerived(state.copy(allTasks = updatedTasks))
+        }
         viewModelScope.launch {
             runCatching {
-                if (task.status.isTerminal) {
-                    service.updateTask(task.id, TaskMutation(status = TaskStatus.TODO))
-                } else {
-                    service.completeTask(task.id)
+                val snapshot = withContext(Dispatchers.IO) {
+                    val service = ensureService() ?: error("Vault not connected")
+                    if (newStatus == TaskStatus.DONE && !task.status.isTerminal) {
+                        service.completeTask(task.id)
+                    } else {
+                        service.updateTask(task.id, TaskMutation(status = newStatus))
+                    }
+                    service.refresh()
                 }
-                val snapshot = service.refresh()
                 afterVaultMutation(snapshot)
             }.onFailure { e ->
                 _uiState.update { it.copy(errorMessage = e.message ?: "Failed to update status") }
             }
         }
+    }
+
+    fun toggleComplete(task: TaskItem) {
+        val nextStatus = if (task.status.isTerminal) TaskStatus.TODO else TaskStatus.DONE
+        setTaskStatus(task, nextStatus)
     }
 
     fun deleteTask(taskId: String) {
