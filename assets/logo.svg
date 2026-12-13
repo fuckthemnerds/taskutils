@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108" width="108" height="108" role="img" aria-label="TaskUtil logo">
+  <!-- TaskUtil app launcher icon, reproduced from:
+       androidApp/src/main/res/values/colors.xml (ic_launcher_background #161616)
+       androidApp/src/main/res/drawable/ic_launcher_foreground.xml (#0F62FE checkmark) -->
+  <rect width="108" height="108" fill="#161616" />
+  <path fill="#0F62FE" d="M34,54 L48,68 L76,40 L70,34 L48,56 L40,48 Z" />
+</svg>
