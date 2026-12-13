@@ -20,9 +20,11 @@
             android:layout_weight="1"
             android:ellipsize="end"
             android:maxLines="1"
-            android:text="Today"
-            android:textColor="#FFFFFFFF"
-            android:textSize="16sp"
+            android:text="TODAY"
+            android:textAllCaps="true"
+            android:textColor="#FFF4F4F4"
+            android:textSize="14sp"
+            android:letterSpacing="0.06"
             android:textStyle="bold" />
 
         <ImageButton
@@ -32,7 +34,7 @@
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="Refresh"
             android:src="@android:drawable/ic_popup_sync"
-            android:tint="#FFCBC3E3" />
+            android:tint="#FFC6C6C6" />
 
         <ImageButton
             android:id="@+id/widget_add_btn"
@@ -42,7 +44,7 @@
             android:background="?android:attr/selectableItemBackgroundBorderless"
             android:contentDescription="Add Task"
             android:src="@android:drawable/ic_input_add"
-            android:tint="#FFCBC3E3" />
+            android:tint="#FF0F62FE" />
     </LinearLayout>
 
     <ListView
@@ -50,8 +52,8 @@
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:divider="@android:color/transparent"
-        android:dividerHeight="4dp" />
+        android:divider="#FF393939"
+        android:dividerHeight="1dp" />
 
     <TextView
         android:id="@+id/widget_empty_view"
@@ -60,7 +62,7 @@
         android:layout_weight="1"
         android:gravity="center"
         android:text="No open tasks"
-        android:textColor="#FFB0A8C8"
+        android:textColor="#FFC6C6C6"
         android:textSize="13sp"
         android:visibility="gone" />
 </LinearLayout>

@@ -1,61 +1,279 @@
 package dev.taskforge.android.ui
 
-import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.taskforge.android.R
 
-private val LightColors = lightColorScheme(
-    primary = Color(0xFF6D28D9),
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFEDE9FE),
-    onPrimaryContainer = Color(0xFF2E1065),
-    secondary = Color(0xFF0F766E),
-    tertiary = Color(0xFFDB2777),
-    background = Color(0xFFF8FAFC),
-    surface = Color.White,
-    surfaceVariant = Color(0xFFF1F5F9)
+/**
+ * IBM Carbon Design System v11 tokens (Gray 100 Dark Theme).
+ * Mirrors the design tokens in rsvp-reader/src/styles/tokens.css.
+ */
+object CarbonTokens {
+    // Surfaces & Layers
+    val Background = Color(0xFF161616)
+    val BackgroundHover = Color(0xFF262626)
+    val Layer01 = Color(0xFF262626)
+    val Layer02 = Color(0xFF393939)
+    val Layer03 = Color(0xFF525252)
+    val LayerHover = Color(0xFF353535)
+    val LayerActive = Color(0xFF4C4C4C)
+
+    // Fields
+    val Field = Color(0xFF262626)
+    val FieldHover = Color(0xFF353535)
+
+    // Borders
+    val BorderSubtle = Color(0xFF393939)
+    val BorderStrong = Color(0xFF8D8D8D)
+    val BorderInverse = Color(0xFFFFFFFF)
+
+    // Text
+    val TextPrimary = Color(0xFFF4F4F4)
+    val TextSecondary = Color(0xFFC6C6C6)
+    val TextPlaceholder = Color(0xFF6F6F6F)
+    val TextHelper = Color(0xFF6F6F6F)
+    val TextOnColor = Color(0xFFFFFFFF)
+
+    // Interactive
+    val Interactive = Color(0xFF0F62FE)
+    val InteractiveHover = Color(0xFF0353E9)
+    val InteractiveActive = Color(0xFF002D9C)
+    val InteractiveOnDark = Color(0xFF4589FF)
+    val Focus = Color(0xFF0F62FE)
+
+    // Support & Semantic Surfaces
+    val SupportError = Color(0xFFDA1E28)
+    val ErrorSurface = Color(0xFF3B1114)
+    val ErrorText = Color(0xFFFF8389)
+
+    val SupportSuccess = Color(0xFF24A148)
+    val SuccessSurface = Color(0xFF0E2E1A)
+    val SuccessText = Color(0xFF42BE65)
+
+    val SupportWarning = Color(0xFFF1C21B)
+    val WarningSurface = Color(0xFF332908)
+    val WarningText = Color(0xFFF1C21B)
+
+    val SupportInfo = Color(0xFF0043CE)
+    val InfoSurface = Color(0xFF0D1F45)
+    val InfoText = Color(0xFF78A9FF)
+
+    // Spacing (Carbon 2x grid)
+    val Spacing01 = 2.dp
+    val Spacing02 = 4.dp
+    val Spacing03 = 8.dp
+    val Spacing04 = 12.dp
+    val Spacing05 = 16.dp
+    val Spacing06 = 24.dp
+    val Spacing07 = 32.dp
+    val Spacing08 = 40.dp
+    val Spacing09 = 48.dp
+
+    // Stroke & Accent widths
+    val BorderWidth = 1.dp
+    val AccentBarWidth = 3.dp
+    val BannerAccentBarWidth = 4.dp
+}
+
+val iAWriterQuattroFontFamily = FontFamily(
+    Font(R.font.ia_writer_quattro_regular, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.ia_writer_quattro_regular, FontWeight.Medium, FontStyle.Normal),
+    Font(R.font.ia_writer_quattro_regular, FontWeight.SemiBold, FontStyle.Normal),
+    Font(R.font.ia_writer_quattro_regular, FontWeight.Bold, FontStyle.Normal),
+    Font(R.font.ia_writer_quattro_italic, FontWeight.Normal, FontStyle.Italic)
 )
 
-private val DarkColors = darkColorScheme(
-    primary = Color(0xFFA855F7),
-    onPrimary = Color(0xFF1E1B4B),
-    primaryContainer = Color(0xFF3B0764),
-    onPrimaryContainer = Color(0xFFF3E8FF),
-    secondary = Color(0xFF2DD4BF),
-    tertiary = Color(0xFFF472B6),
-    background = Color(0xFF0F172A),
-    surface = Color(0xFF1E293B),
-    surfaceVariant = Color(0xFF334155)
+val BlexMonoNerdFontFamily = FontFamily(
+    Font(R.font.blex_mono_nerd_regular, FontWeight.Normal, FontStyle.Normal),
+    Font(R.font.blex_mono_nerd_regular, FontWeight.Medium, FontStyle.Normal),
+    Font(R.font.blex_mono_nerd_regular, FontWeight.SemiBold, FontStyle.Normal),
+    Font(R.font.blex_mono_nerd_regular, FontWeight.Bold, FontStyle.Normal)
 )
 
+val CarbonMonoStyle = TextStyle(
+    fontFamily = BlexMonoNerdFontFamily,
+    fontWeight = FontWeight.Medium,
+    fontSize = 11.sp,
+    lineHeight = 15.sp,
+    letterSpacing = 0.2.sp,
+    fontFeatureSettings = "tnum"
+)
+
+val CarbonNerdIconStyle = TextStyle(
+    fontFamily = BlexMonoNerdFontFamily,
+    fontWeight = FontWeight.Normal,
+    fontSize = 13.sp,
+    lineHeight = 16.sp
+)
+
+val CarbonTypography = Typography(
+    headlineSmall = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 20.sp,
+        lineHeight = 28.sp,
+        letterSpacing = (-0.2).sp
+    ),
+    titleLarge = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 18.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.sp
+    ),
+    titleMedium = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 16.sp,
+        lineHeight = 22.sp,
+        letterSpacing = 0.sp
+    ),
+    titleSmall = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.sp
+    ),
+    bodyLarge = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 16.sp,
+        lineHeight = 24.sp,
+        letterSpacing = 0.sp
+    ),
+    bodyMedium = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 14.sp,
+        lineHeight = 20.sp,
+        letterSpacing = 0.15.sp
+    ),
+    bodySmall = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.Normal,
+        fontSize = 12.sp,
+        lineHeight = 17.sp,
+        letterSpacing = 0.2.sp
+    ),
+    labelLarge = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 14.sp,
+        lineHeight = 18.sp,
+        letterSpacing = 0.1.sp
+    ),
+    labelMedium = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+        letterSpacing = 0.32.sp
+    ),
+    labelSmall = TextStyle(
+        fontFamily = iAWriterQuattroFontFamily,
+        fontWeight = FontWeight.Medium,
+        fontSize = 11.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.4.sp
+    )
+)
+
+val CarbonShapes = Shapes(
+    extraSmall = RoundedCornerShape(0.dp),
+    small = RoundedCornerShape(0.dp),
+    medium = RoundedCornerShape(0.dp),
+    large = RoundedCornerShape(0.dp),
+    extraLarge = RoundedCornerShape(0.dp)
+)
+
+private val CarbonDarkColors = darkColorScheme(
+    primary = CarbonTokens.Interactive,
+    onPrimary = CarbonTokens.TextOnColor,
+    primaryContainer = CarbonTokens.InfoSurface,
+    onPrimaryContainer = CarbonTokens.InteractiveOnDark,
+    secondary = CarbonTokens.InteractiveOnDark,
+    onSecondary = CarbonTokens.TextOnColor,
+    secondaryContainer = CarbonTokens.Layer02,
+    onSecondaryContainer = CarbonTokens.TextPrimary,
+    tertiary = CarbonTokens.WarningText,
+    onTertiary = CarbonTokens.Background,
+    tertiaryContainer = CarbonTokens.WarningSurface,
+    onTertiaryContainer = CarbonTokens.WarningText,
+    background = CarbonTokens.Background,
+    onBackground = CarbonTokens.TextPrimary,
+    surface = CarbonTokens.Layer01,
+    onSurface = CarbonTokens.TextPrimary,
+    surfaceVariant = CarbonTokens.Layer02,
+    onSurfaceVariant = CarbonTokens.TextSecondary,
+    surfaceContainerLowest = CarbonTokens.Background,
+    surfaceContainerLow = CarbonTokens.Layer01,
+    surfaceContainer = CarbonTokens.Layer02,
+    surfaceContainerHigh = CarbonTokens.Layer03,
+    surfaceContainerHighest = CarbonTokens.Layer03,
+    outline = CarbonTokens.BorderStrong,
+    outlineVariant = CarbonTokens.BorderSubtle,
+    error = CarbonTokens.SupportError,
+    onError = CarbonTokens.TextOnColor,
+    errorContainer = CarbonTokens.ErrorSurface,
+    onErrorContainer = CarbonTokens.ErrorText
+)
+
+private val CarbonLightColors = lightColorScheme(
+    primary = CarbonTokens.Interactive,
+    onPrimary = CarbonTokens.TextOnColor,
+    primaryContainer = Color(0xFFD0E2FF),
+    onPrimaryContainer = Color(0xFF001D6C),
+    secondary = Color(0xFF393939),
+    onSecondary = Color.White,
+    secondaryContainer = Color(0xFFE0E0E0),
+    onSecondaryContainer = Color(0xFF161616),
+    tertiary = Color(0xFF0043CE),
+    onTertiary = Color.White,
+    background = Color(0xFFFFFFFF),
+    onBackground = Color(0xFF161616),
+    surface = Color(0xFFF4F4F4),
+    onSurface = Color(0xFF161616),
+    surfaceVariant = Color(0xFFE0E0E0),
+    onSurfaceVariant = Color(0xFF525252),
+    outline = Color(0xFF8D8D8D),
+    outlineVariant = Color(0xFFE0E0E0),
+    error = CarbonTokens.SupportError,
+    onError = Color.White,
+    errorContainer = Color(0xFFFFD7D9),
+    onErrorContainer = Color(0xFF750E13)
+)
+
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun TaskForgeTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val context = LocalContext.current
-    val colorScheme = when {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S -> {
-            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-        }
-        darkTheme -> DarkColors
-        else -> LightColors
-    }
-
+    // Gray 100 Dark-first: never override with Material You dynamic colors.
     MaterialTheme(
-        colorScheme = colorScheme,
+        colorScheme = CarbonDarkColors,
+        typography = CarbonTypography,
+        shapes = CarbonShapes,
         content = content
     )
 }
 
-fun parseHexColor(hex: String?, fallback: Color = Color(0xFF8B5CF6)): Color {
+fun parseHexColor(hex: String?, fallback: Color = CarbonTokens.Interactive): Color {
     if (hex.isNullOrBlank()) return fallback
     return runCatching {
         val cleaned = hex.trim().removePrefix("#")

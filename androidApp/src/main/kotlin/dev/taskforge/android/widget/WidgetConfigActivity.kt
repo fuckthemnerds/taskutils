@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -24,11 +25,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.taskforge.android.storage.AndroidVaultStorageFactory
 import dev.taskforge.android.storage.VaultPreferences
+import dev.taskforge.android.ui.CarbonTokens
 import dev.taskforge.android.ui.TaskForgeTheme
+import dev.taskforge.android.ui.carbonBorderStroke
+import dev.taskforge.android.ui.carbonCardColors
 import dev.taskforge.core.config.DefaultSpaces
 import dev.taskforge.core.service.VaultTaskService
 import kotlinx.coroutines.launch
@@ -73,7 +79,10 @@ class WidgetConfigActivity : ComponentActivity() {
                     }
                 }
 
-                Scaffold { innerPadding ->
+                Scaffold(
+                    containerColor = CarbonTokens.Background,
+                    contentColor = CarbonTokens.TextPrimary
+                ) { innerPadding ->
                     Column(
                         modifier = Modifier
                             .fillMaxSize()
@@ -82,13 +91,19 @@ class WidgetConfigActivity : ComponentActivity() {
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text(
-                            text = "Select View or Project for Widget",
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
+                            text = "SELECT VIEW OR PROJECT FOR WIDGET",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.6.sp,
+                            color = CarbonTokens.TextPrimary
                         )
                         LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(options, key = { it.first }) { (slug, label) ->
                                 Card(
+                                    shape = RectangleShape,
+                                    border = carbonBorderStroke(),
+                                    colors = carbonCardColors(),
+                                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
@@ -113,6 +128,7 @@ class WidgetConfigActivity : ComponentActivity() {
                                     Text(
                                         text = label,
                                         style = MaterialTheme.typography.titleMedium,
+                                        color = CarbonTokens.TextPrimary,
                                         modifier = Modifier.padding(16.dp)
                                     )
                                 }

@@ -20,7 +20,7 @@ class UiLogicTest {
     fun `parseHexColor parses BeautyTasks project hex colors`() {
         assertEquals(Color(0xFFA855F7), parseHexColor("#a855f7"))
         assertEquals(Color(0xFFEC4899), parseHexColor("#ec4899"))
-        assertEquals(Color(0xFF8B5CF6), parseHexColor("invalid"))
+        assertEquals(Color(0xFF0F62FE), parseHexColor("invalid"))
     }
 
     @Test

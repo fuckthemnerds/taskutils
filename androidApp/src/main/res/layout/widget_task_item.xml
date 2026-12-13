@@ -29,7 +29,7 @@
             android:layout_height="wrap_content"
             android:ellipsize="end"
             android:maxLines="2"
-            android:textColor="#FFFFFFFF"
+            android:textColor="#FFF4F4F4"
             android:textSize="14sp" />
 
         <TextView
@@ -37,8 +37,9 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:ellipsize="end"
+            android:fontFamily="monospace"
             android:maxLines="1"
-            android:textColor="#FFB0A8C8"
+            android:textColor="#FFC6C6C6"
             android:textSize="11sp" />
     </LinearLayout>
 </LinearLayout>
