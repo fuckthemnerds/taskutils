@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -19,14 +20,17 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.taskforge.core.config.FilterCondition
 import dev.taskforge.core.config.FilterGroup
 import dev.taskforge.core.config.FilterGroupSet
@@ -97,18 +101,29 @@ fun SpaceEditorSheet(
         mutableStateOf(existingSpace?.defaultProjects?.firstOrNull().orEmpty())
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        shape = RectangleShape,
+        containerColor = CarbonTokens.Layer01,
+        contentColor = CarbonTokens.TextPrimary,
+        dragHandle = { CarbonModalDragHandle() }
+    ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .fillMaxHeight(0.88f)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
-                text = if (existingSpace == null) "New Custom View / Space" else "Edit ${existingSpace.name}",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.Bold
+                text = (if (existingSpace == null) "NEW CUSTOM VIEW / SPACE" else "EDIT ${existingSpace.name}").uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.6.sp,
+                color = CarbonTokens.TextPrimary
             )
 
             OutlinedTextField(
@@ -116,11 +131,12 @@ fun SpaceEditorSheet(
                 onValueChange = { name = it },
                 label = { Text("View Name") },
                 singleLine = true,
+                shape = RectangleShape,
+                colors = carbonTextFieldColors(),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            Text("Group Tasks By", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val groupOptions = remember {
                 listOf(
                     "none" to "None",
                     "happensDate" to "Date",
@@ -128,112 +144,177 @@ fun SpaceEditorSheet(
                     "project" to "Project",
                     "status" to "Status",
                     "tag" to "Tag"
-                ).forEach { (key, label) ->
-                    FilterChip(
-                        selected = groupBy.equals(key, ignoreCase = true),
-                        onClick = { groupBy = key },
-                        label = { Text(label) }
-                    )
-                }
+                )
             }
-
-            Text("Sort By", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val sortOptions = remember {
                 listOf(
                     "dueDate" to "Due Date",
                     "priority" to "Priority",
                     "dateCreated" to "Created",
                     "alphabetical" to "Title"
-                ).forEach { (key, label) ->
-                    FilterChip(
-                        selected = sortField.equals(key, ignoreCase = true),
-                        onClick = { sortField = key },
-                        label = { Text(label) }
-                    )
-                }
-            }
-
-            Text("Status", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(selected = onlyOpen, onClick = { onlyOpen = true }, label = { Text("Open Tasks Only") })
-                FilterChip(selected = !onlyOpen, onClick = { onlyOpen = false }, label = { Text("Include Done & Cancelled") })
-            }
-
-            Text("Date Window", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DateWindowPreset.entries.forEach { preset ->
-                    FilterChip(
-                        selected = datePreset == preset,
-                        onClick = { datePreset = preset },
-                        label = { Text(preset.label) }
-                    )
-                }
-            }
-
-            Text("Priority Filter", style = MaterialTheme.typography.labelMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                FilterChip(
-                    selected = priorityFilter == null,
-                    onClick = { priorityFilter = null },
-                    label = { Text("Any") }
                 )
-                listOf(TaskPriority.HIGHEST, TaskPriority.HIGH, TaskPriority.MEDIUM, TaskPriority.LOW).forEach { p ->
-                    FilterChip(
-                        selected = priorityFilter == p,
-                        onClick = { priorityFilter = if (priorityFilter == p) null else p },
-                        label = { Text(p.displayName) }
-                    )
-                }
             }
 
-            OutlinedTextField(
-                value = tagFilter,
-                onValueChange = { tagFilter = it },
-                label = { Text("Filter by #tag (optional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            CarbonBoxSection(title = "Display") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    val currentGroupLabel = groupOptions.firstOrNull { it.first.equals(groupBy, ignoreCase = true) }?.second ?: groupBy
+                    CarbonDropdownPill(
+                        label = "Group By",
+                        value = currentGroupLabel,
+                        isActive = !groupBy.equals("none", ignoreCase = true)
+                    ) { dismiss ->
+                        groupOptions.forEach { (key, label) ->
+                            CarbonDropdownMenuItem(
+                                text = label,
+                                selected = groupBy.equals(key, ignoreCase = true)
+                            ) {
+                                groupBy = key; dismiss()
+                            }
+                        }
+                    }
 
-            if (projects.isNotEmpty()) {
-                Text("Filter by Project (optional)", style = MaterialTheme.typography.labelMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    projects.forEach { proj ->
-                        FilterChip(
-                            selected = projectFilter.equals(proj.name, ignoreCase = true),
-                            onClick = {
-                                projectFilter = if (projectFilter.equals(proj.name, ignoreCase = true)) "" else proj.name
-                            },
-                            label = { Text(proj.name) }
-                        )
+                    val currentSortLabel = sortOptions.firstOrNull { it.first.equals(sortField, ignoreCase = true) }?.second ?: sortField
+                    CarbonDropdownPill(
+                        label = "Sort By",
+                        value = currentSortLabel
+                    ) { dismiss ->
+                        sortOptions.forEach { (key, label) ->
+                            CarbonDropdownMenuItem(
+                                text = label,
+                                selected = sortField.equals(key, ignoreCase = true)
+                            ) {
+                                sortField = key; dismiss()
+                            }
+                        }
                     }
                 }
             }
 
-            OutlinedTextField(
-                value = defaultTagsText,
-                onValueChange = { defaultTagsText = it },
-                label = { Text("Quick Add default tags (comma-separated)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+            CarbonBoxSection(title = "Filters") {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CarbonDropdownPill(
+                        label = "Status",
+                        value = if (onlyOpen) "Open Tasks Only" else "Include Done & Cancelled",
+                        isActive = onlyOpen
+                    ) { dismiss ->
+                        CarbonDropdownMenuItem(
+                            text = "Open Tasks Only",
+                            selected = onlyOpen
+                        ) {
+                            onlyOpen = true; dismiss()
+                        }
+                        CarbonDropdownMenuItem(
+                            text = "Include Done & Cancelled",
+                            selected = !onlyOpen
+                        ) {
+                            onlyOpen = false; dismiss()
+                        }
+                    }
 
-            OutlinedTextField(
-                value = defaultProject,
-                onValueChange = { defaultProject = it },
-                label = { Text("Quick Add default project (optional)") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
+                    CarbonDropdownPill(
+                        label = "Date Window",
+                        value = datePreset.label,
+                        isActive = datePreset != DateWindowPreset.ANY
+                    ) { dismiss ->
+                        DateWindowPreset.entries.forEach { preset ->
+                            CarbonDropdownMenuItem(
+                                text = preset.label,
+                                selected = datePreset == preset
+                            ) {
+                                datePreset = preset; dismiss()
+                            }
+                        }
+                    }
+
+                    CarbonDropdownPill(
+                        label = "Priority",
+                        value = priorityFilter?.displayName ?: "Any",
+                        isActive = priorityFilter != null
+                    ) { dismiss ->
+                        CarbonDropdownMenuItem(
+                            text = "Any",
+                            selected = priorityFilter == null
+                        ) {
+                            priorityFilter = null; dismiss()
+                        }
+                        listOf(TaskPriority.HIGHEST, TaskPriority.HIGH, TaskPriority.MEDIUM, TaskPriority.LOW).forEach { p ->
+                            CarbonDropdownMenuItem(
+                                text = p.displayName,
+                                selected = priorityFilter == p,
+                                leadingContent = { CarbonPriorityIcon(priority = p) }
+                            ) {
+                                priorityFilter = p; dismiss()
+                            }
+                        }
+                    }
+
+                    if (projects.isNotEmpty()) {
+                        CarbonProjectDropdownPill(
+                            selectedProject = projectFilter.ifBlank { null },
+                            projects = projects,
+                            allowClear = true,
+                            emptyLabel = "Any",
+                            onSelect = { projectFilter = it.orEmpty() }
+                        )
+                    }
+                }
+
+                OutlinedTextField(
+                    value = tagFilter,
+                    onValueChange = { tagFilter = it },
+                    label = { Text("Filter by #tag (optional)") },
+                    singleLine = true,
+                    shape = RectangleShape,
+                    colors = carbonTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+
+            CarbonBoxSection(title = "Quick Add Defaults") {
+                OutlinedTextField(
+                    value = defaultTagsText,
+                    onValueChange = { defaultTagsText = it },
+                    label = { Text("Quick Add default tags (comma-separated)") },
+                    singleLine = true,
+                    shape = RectangleShape,
+                    colors = carbonTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                OutlinedTextField(
+                    value = defaultProject,
+                    onValueChange = { defaultProject = it },
+                    label = { Text("Quick Add default project (optional)") },
+                    singleLine = true,
+                    shape = RectangleShape,
+                    colors = carbonTextFieldColors(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RectangleShape,
+                    colors = carbonOutlinedButtonColors(),
+                    border = carbonOutlinedButtonBorder(),
+                    modifier = Modifier.weight(1f)
+                ) {
                     Text("Cancel")
                 }
                 Button(
                     enabled = name.isNotBlank(),
+                    shape = RectangleShape,
+                    colors = carbonPrimaryButtonColors(),
                     onClick = {
                         val cleanName = name.trim()
                         val slug = existingSpace?.slug ?: cleanName.lowercase()

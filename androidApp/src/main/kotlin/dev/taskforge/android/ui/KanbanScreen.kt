@@ -1,6 +1,7 @@
 package dev.taskforge.android.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -39,12 +38,13 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.taskforge.core.model.KanbanColumn
 import dev.taskforge.core.model.KanbanGroupBy
 import dev.taskforge.core.model.TaskItem
@@ -74,55 +74,61 @@ fun KanbanScreen(
     }
     val collapsedCols = remember { mutableStateMapOf<String, Boolean>() }
 
-    Column(modifier = Modifier.fillMaxSize()) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CarbonTokens.Background)
+    ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Text(
-                text = "Kanban Board",
-                style = MaterialTheme.typography.titleLarge,
-                fontWeight = FontWeight.SemiBold
+                text = "KANBAN BOARD",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.6.sp,
+                color = CarbonTokens.TextPrimary
             )
         }
 
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            items(KanbanGroupBy.entries) { mode ->
-                FilterChip(
-                    selected = state.kanbanGroupBy == mode,
-                    onClick = { onGroupByChange(mode) },
-                    label = { Text(mode.label) }
-                )
-            }
-        }
-
-        if (state.projects.isNotEmpty() && state.kanbanGroupBy != KanbanGroupBy.PROJECT) {
-            LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(state.projects) { proj ->
-                    val selected = state.selectedProject.equals(proj.name, ignoreCase = true)
-                    FilterChip(
-                        selected = selected,
-                        onClick = { onProjectFilterChange(if (selected) null else proj.name) },
-                        leadingIcon = {
-                            Box(
-                                modifier = Modifier
-                                    .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(parseHexColor(proj.colorHex))
-                            )
-                        },
-                        label = { Text(proj.name) }
-                    )
+            CarbonQuickPropertyPill(
+                defaultLabel = "Group",
+                activeValue = state.kanbanGroupBy.label,
+                isDefault = state.kanbanGroupBy == KanbanGroupBy.STATUS,
+                showPlusOnDefault = false
+            ) { dismiss ->
+                KanbanGroupBy.entries.forEach { mode ->
+                    CarbonDropdownMenuItem(
+                        text = mode.label,
+                        selected = state.kanbanGroupBy == mode
+                    ) {
+                        dismiss()
+                        onGroupByChange(mode)
+                    }
                 }
+            }
+
+            if ((state.projects.isNotEmpty() || state.projectSummaries.isNotEmpty()) && state.kanbanGroupBy != KanbanGroupBy.PROJECT) {
+                CarbonProjectDropdownPill(
+                    selectedProject = state.selectedProject,
+                    projects = state.projects,
+                    projectSummaries = state.projectSummaries,
+                    allowClear = true,
+                    label = "Project",
+                    compactDefault = true,
+                    onSelect = onProjectFilterChange
+                )
             }
         }
 
@@ -155,6 +161,9 @@ fun KanbanScreen(
                         nextCol?.let { target ->
                             onMoveTask(task, mutationForColumn(state.kanbanGroupBy, target))
                         }
+                    },
+                    onUpdateStatus = { task, newStatus ->
+                        onMoveTask(task, TaskMutation(status = newStatus))
                     },
                     onEditTask = onEditTask,
                     onQuickAdd = {
@@ -218,6 +227,7 @@ fun KanbanColumnView(
     canMoveRight: Boolean,
     onMoveLeft: (TaskItem) -> Unit,
     onMoveRight: (TaskItem) -> Unit,
+    onUpdateStatus: (TaskItem, TaskStatus) -> Unit = { _, _ -> },
     onEditTask: (TaskItem) -> Unit,
     onQuickAdd: () -> Unit = {}
 ) {
@@ -226,26 +236,27 @@ fun KanbanColumnView(
             modifier = Modifier
                 .width(64.dp)
                 .fillMaxHeight()
+                .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape)
                 .clickable(onClick = onToggleCollapse),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+            shape = RectangleShape,
+            color = CarbonTokens.Layer01
         ) {
             Column(
                 modifier = Modifier.padding(8.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Default.UnfoldMore, contentDescription = "Expand column", modifier = Modifier.size(18.dp))
-                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
-                    Text(
-                        text = "${column.tasks.size}",
-                        style = MaterialTheme.typography.labelSmall,
-                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
-                }
+                Icon(
+                    Icons.Default.UnfoldMore,
+                    contentDescription = "Expand column",
+                    tint = CarbonTokens.TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+                CarbonBadge(text = "${column.tasks.size}")
                 Text(
                     text = column.title,
                     style = MaterialTheme.typography.labelSmall,
+                    color = CarbonTokens.TextPrimary,
                     fontWeight = FontWeight.Bold,
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis
@@ -258,136 +269,170 @@ fun KanbanColumnView(
     Surface(
         modifier = Modifier
             .width(292.dp)
-            .fillMaxHeight(),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+            .fillMaxHeight()
+            .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape),
+        shape = RectangleShape,
+        color = CarbonTokens.Layer01
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                    if (column.colorHex != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(parseHexColor(column.colorHex))
-                        )
-                        Spacer(Modifier.width(8.dp))
-                    }
-                    Text(
-                        text = column.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.primaryContainer
-                    ) {
-                        Text(
-                            text = column.tasks.size.toString(),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                        )
-                    }
-                    IconButton(onClick = onQuickAdd, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = "Add to ${column.title}", modifier = Modifier.size(18.dp))
-                    }
-                    IconButton(onClick = onToggleCollapse, modifier = Modifier.size(28.dp)) {
-                        Icon(Icons.Default.UnfoldLess, contentDescription = "Collapse column", modifier = Modifier.size(18.dp))
-                    }
-                }
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (column.colorHex != null) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(CarbonTokens.AccentBarWidth)
+                        .background(parseHexColor(column.colorHex))
+                )
             }
-
-            Spacer(Modifier.height(10.dp))
-
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 72.dp)
-            ) {
-                items(column.tasks, key = { it.id }) { task ->
-                    Card(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onEditTask(task) },
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
-                    ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(
-                                text = task.title,
-                                style = MaterialTheme.typography.bodyMedium,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis
+            Column(modifier = Modifier.padding(12.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        if (column.colorHex != null) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(parseHexColor(column.colorHex), RectangleShape)
                             )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Text(
+                            text = column.title.uppercase(),
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.4.sp,
+                            color = CarbonTokens.TextPrimary,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        CarbonBadge(text = column.tasks.size.toString())
+                        IconButton(onClick = onQuickAdd, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                Icons.Default.Add,
+                                contentDescription = "Add to ${column.title}",
+                                tint = CarbonTokens.InteractiveOnDark,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        IconButton(onClick = onToggleCollapse, modifier = Modifier.size(28.dp)) {
+                            Icon(
+                                Icons.Default.UnfoldLess,
+                                contentDescription = "Collapse column",
+                                tint = CarbonTokens.TextSecondary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
 
-                            Spacer(Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    if (!task.project.isNullOrBlank()) {
-                                        Row(verticalAlignment = Alignment.CenterVertically) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(7.dp)
-                                                    .clip(CircleShape)
-                                                    .background(
-                                                        projectColorMap[task.project!!.lowercase()]
-                                                            ?: MaterialTheme.colorScheme.primary
-                                                    )
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text(
-                                                text = task.project!!,
-                                                style = MaterialTheme.typography.labelSmall,
-                                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                                            )
-                                        }
-                                    }
-                                    if (!task.dueDate.isNullOrBlank()) {
-                                        Text(
-                                            text = "Due ${task.dueDate}",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.secondary
-                                        )
+                Spacer(Modifier.height(8.dp))
+                CarbonDivider()
+                Spacer(Modifier.height(10.dp))
+
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    contentPadding = PaddingValues(bottom = 72.dp)
+                ) {
+                    items(column.tasks, key = { it.id }) { task ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onEditTask(task) },
+                            shape = RectangleShape,
+                            border = carbonBorderStroke(CarbonTokens.Layer03),
+                            colors = carbonCardColors(containerColor = CarbonTokens.Layer02),
+                            elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    CarbonTaskStatusBox(
+                                        status = task.status,
+                                        boxSize = 16.dp,
+                                        touchTargetSize = 24.dp,
+                                        onStatusChange = { newStatus -> onUpdateStatus(task, newStatus) }
+                                    )
+                                    Text(
+                                        text = task.title,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.Medium,
+                                        color = CarbonTokens.TextPrimary,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (task.priority != TaskPriority.NONE) {
+                                        CarbonPriorityIcon(priority = task.priority)
                                     }
                                 }
 
-                                Row {
-                                    if (canMoveLeft) {
-                                        IconButton(
-                                            onClick = { onMoveLeft(task) },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.ArrowBack,
-                                                contentDescription = "Move left",
-                                                modifier = Modifier.size(16.dp)
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Column {
+                                        if (!task.project.isNullOrBlank()) {
+                                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .size(7.dp)
+                                                        .background(
+                                                            projectColorMap[task.project!!.lowercase()]
+                                                                ?: CarbonTokens.Interactive,
+                                                            RectangleShape
+                                                        )
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text(
+                                                    text = task.project!!,
+                                                    style = CarbonMonoStyle,
+                                                    color = CarbonTokens.TextSecondary
+                                                )
+                                            }
+                                        }
+                                        if (!task.dueDate.isNullOrBlank()) {
+                                            Text(
+                                                text = "DUE ${task.dueDate}",
+                                                style = CarbonMonoStyle,
+                                                color = CarbonTokens.InteractiveOnDark
                                             )
                                         }
                                     }
-                                    if (canMoveRight) {
-                                        IconButton(
-                                            onClick = { onMoveRight(task) },
-                                            modifier = Modifier.size(28.dp)
-                                        ) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.ArrowForward,
-                                                contentDescription = "Move right",
-                                                modifier = Modifier.size(16.dp)
-                                            )
+
+                                    Row {
+                                        if (canMoveLeft) {
+                                            IconButton(
+                                                onClick = { onMoveLeft(task) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.AutoMirrored.Filled.ArrowBack,
+                                                    contentDescription = "Move left",
+                                                    tint = CarbonTokens.TextSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
+                                        }
+                                        if (canMoveRight) {
+                                            IconButton(
+                                                onClick = { onMoveRight(task) },
+                                                modifier = Modifier.size(28.dp)
+                                            ) {
+                                                Icon(
+                                                    Icons.AutoMirrored.Filled.ArrowForward,
+                                                    contentDescription = "Move right",
+                                                    tint = CarbonTokens.TextSecondary,
+                                                    modifier = Modifier.size(16.dp)
+                                                )
+                                            }
                                         }
                                     }
                                 }

@@ -1,15 +1,18 @@
 package dev.taskforge.android.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,48 +20,41 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ExpandLess
+import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import dev.taskforge.core.config.SpaceDefinition
 import dev.taskforge.core.config.SpaceEvaluator
+import dev.taskforge.core.model.TaskItem
 import dev.taskforge.core.service.MetadataBucket
-
-private enum class ProjectsSubTab(val label: String) {
-    PROJECTS("Projects"),
-    VIEWS("Views"),
-    METADATA("Tags & @")
-}
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -79,48 +75,97 @@ fun ProjectsScreen(
         return
     }
 
-    var subTab by remember { mutableStateOf(ProjectsSubTab.PROJECTS) }
-    var metaSearch by remember { mutableStateOf("") }
+    var searchQuery by remember { mutableStateOf("") }
+    val expandedProjects = remember { mutableStateMapOf<String, Boolean>() }
+    val expandedSpaces = remember { mutableStateMapOf<String, Boolean>() }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.Center
-        ) {
-            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                ProjectsSubTab.entries.forEachIndexed { idx, tab ->
-                    SegmentedButton(
-                        selected = subTab == tab,
-                        onClick = { subTab = tab },
-                        shape = SegmentedButtonDefaults.itemShape(idx, ProjectsSubTab.entries.size)
-                    ) {
-                        Text(tab.label, style = MaterialTheme.typography.labelMedium)
+    val q = searchQuery.trim()
+    val filteredProjects = remember(state.projectSummaries, q) {
+        val sorted = state.projectSummaries.sortedWith(
+            compareByDescending<MetadataBucket> { it.openCount }
+                .thenByDescending { it.completedCount }
+                .thenBy { it.name.lowercase() }
+        )
+        if (q.isEmpty()) sorted else sorted.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val filteredTags = remember(state.tagSummaries, q) {
+        val sorted = state.tagSummaries.sortedByDescending { it.openCount + it.completedCount }
+        if (q.isEmpty()) sorted else sorted.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val filteredContexts = remember(state.contextSummaries, q) {
+        val sorted = state.contextSummaries.sortedByDescending { it.openCount + it.completedCount }
+        if (q.isEmpty()) sorted else sorted.filter { it.name.contains(q, ignoreCase = true) }
+    }
+    val customSpaces = remember(state.spaces, q) {
+        state.spaces
+            .filterNot { it.id.startsWith("default-") }
+            .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) || it.slug.contains(q, ignoreCase = true) }
+    }
+    val builtInSpaces = remember(state.spaces, q) {
+        state.spaces
+            .filter { it.id.startsWith("default-") }
+            .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) || it.slug.contains(q, ignoreCase = true) }
+    }
+
+    val openTasksByProject = remember(state.allTasks) {
+        state.allTasks
+            .filter { !it.status.isTerminal && !it.project.isNullOrBlank() }
+            .groupBy { it.project!!.lowercase() }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(CarbonTokens.Background)
+    ) {
+        OutlinedTextField(
+            value = searchQuery,
+            onValueChange = { searchQuery = it },
+            placeholder = { Text("Search or Query") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            trailingIcon = {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(onClick = { searchQuery = "" }) {
+                        Icon(Icons.Default.Close, contentDescription = "Clear")
                     }
                 }
-            }
-        }
+            },
+            singleLine = true,
+            shape = RectangleShape,
+            colors = carbonTextFieldColors(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+        )
 
-        when (subTab) {
-            ProjectsSubTab.PROJECTS -> {
-                if (state.projectSummaries.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        Text(
-                            "No projects found. Add [[Project]] to a task to create one.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(24.dp)
-                        )
+        LazyColumn(
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            // 1. Projects Section (expanded by default, individual projects expand on click)
+            item(key = "sec-projects") {
+                CarbonBoxSection(
+                    title = "Projects",
+                    collapsible = true,
+                    initiallyExpanded = true,
+                    headerTrailing = {
+                        CarbonBadge(text = "${filteredProjects.size}")
                     }
-                } else {
-                    LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(state.projectSummaries, key = { it.name }) { bucket ->
-                            ProjectBucketCard(
+                ) {
+                    if (filteredProjects.isEmpty()) {
+                        Text(
+                            text = if (q.isEmpty()) "No projects yet. Assign +Project or [[Project]] on a task." else "No matching projects.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CarbonTokens.TextSecondary
+                        )
+                    } else {
+                        filteredProjects.forEach { bucket ->
+                            val isExpanded = expandedProjects[bucket.name] == true
+                            ExpandableProjectRow(
                                 bucket = bucket,
+                                previewTasks = openTasksByProject[bucket.name.lowercase()].orEmpty().take(4),
+                                expanded = isExpanded,
+                                onToggleExpand = { expandedProjects[bucket.name] = !isExpanded },
                                 onOpenTasks = { onOpenProjectTasks(bucket.name) },
                                 onOpenKanban = { onOpenProjectKanban(bucket.name) }
                             )
@@ -129,182 +174,143 @@ fun ProjectsScreen(
                 }
             }
 
-            ProjectsSubTab.VIEWS -> {
-                LazyColumn(
-                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 96.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    item {
-                        Button(
-                            onClick = onNewSpace,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Icon(Icons.Default.Add, contentDescription = null)
-                            Spacer(Modifier.width(8.dp))
-                            Text("New Custom View / Space")
-                        }
+            // 2. Tags Section (expand on click)
+            item(key = "sec-tags-$q") {
+                CarbonBoxSection(
+                    title = "Tags (#)",
+                    collapsible = true,
+                    initiallyExpanded = q.isNotEmpty() && filteredTags.isNotEmpty(),
+                    headerTrailing = {
+                        CarbonBadge(text = "${filteredTags.size}")
                     }
-                    items(state.spaces, key = { it.id }) { space ->
-                        val count = remember(state.allTasks, space) {
-                            SpaceEvaluator.evaluate(space, state.allTasks).size
-                        }
-                        val isDefault = space.id.startsWith("default-")
-                        val isActive = state.selectedSpaceId == space.slug || state.selectedSpaceId == space.id
-                        Card(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clickable { onSelectSpace(space.slug) },
-                            colors = CardDefaults.cardColors(
-                                containerColor = if (isActive) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
-                                else MaterialTheme.colorScheme.surface
-                            ),
-                            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+                ) {
+                    if (filteredTags.isEmpty()) {
+                        Text(
+                            text = "No matching tags.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CarbonTokens.TextSecondary
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(14.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        Text(
-                                            text = space.name,
-                                            style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Spacer(Modifier.width(8.dp))
-                                        Surface(
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = MaterialTheme.colorScheme.secondaryContainer
-                                        ) {
-                                            Text(
-                                                text = "$count",
-                                                style = MaterialTheme.typography.labelSmall,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
-                                            )
-                                        }
-                                    }
-                                    val groupLabel = space.primaryTaskSection?.groupBy ?: "none"
-                                    Text(
-                                        text = "Slug: ${space.slug} • Group: $groupLabel",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                }
-                                Row {
-                                    IconButton(onClick = { onEditSpace(space) }) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Edit view")
-                                    }
-                                    if (!isDefault) {
-                                        IconButton(onClick = { onDeleteSpace(space.slug) }) {
-                                            Icon(
-                                                Icons.Default.Delete,
-                                                contentDescription = "Delete view",
-                                                tint = MaterialTheme.colorScheme.error
-                                            )
-                                        }
-                                    }
-                                }
+                            filteredTags.forEach { bucket ->
+                                MetadataChipCard(
+                                    label = "#${bucket.name}",
+                                    bucket = bucket,
+                                    onClick = { onOpenTagTasks(bucket.name) }
+                                )
                             }
                         }
                     }
                 }
             }
 
-            ProjectsSubTab.METADATA -> {
-                val q = metaSearch.trim()
-                val filteredTags = state.tagSummaries.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
-                val filteredContexts = state.contextSummaries.filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
-
-                Column(modifier = Modifier.fillMaxSize()) {
-                    OutlinedTextField(
-                        value = metaSearch,
-                        onValueChange = { metaSearch = it },
-                        placeholder = { Text("Filter tags or @contexts") },
-                        leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                        trailingIcon = {
-                            if (metaSearch.isNotEmpty()) {
-                                IconButton(onClick = { metaSearch = "" }) {
-                                    Icon(Icons.Default.Close, contentDescription = "Clear")
-                                }
+            // 3. Contexts Section (expand on click)
+            item(key = "sec-contexts-$q") {
+                CarbonBoxSection(
+                    title = "Contexts (@)",
+                    collapsible = true,
+                    initiallyExpanded = q.isNotEmpty() && filteredContexts.isNotEmpty(),
+                    headerTrailing = {
+                        CarbonBadge(text = "${filteredContexts.size}")
+                    }
+                ) {
+                    if (filteredContexts.isEmpty()) {
+                        Text(
+                            text = "No matching @contexts.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CarbonTokens.TextSecondary
+                        )
+                    } else {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            filteredContexts.forEach { bucket ->
+                                MetadataChipCard(
+                                    label = "@${bucket.name}",
+                                    bucket = bucket,
+                                    onClick = { onOpenContextTasks(bucket.name) }
+                                )
                             }
-                        },
-                        singleLine = true,
-                        shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 4.dp)
-                    )
+                        }
+                    }
+                }
+            }
 
-                    LazyColumn(
-                        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+            // 4. Custom Views / Spaces Section (expand on click; only custom views here!)
+            item(key = "sec-custom-spaces-$q") {
+                CarbonBoxSection(
+                    title = "Custom Views",
+                    collapsible = true,
+                    initiallyExpanded = customSpaces.isNotEmpty(),
+                    headerTrailing = {
+                        CarbonBadge(text = "${customSpaces.size}")
+                    }
+                ) {
+                    OutlinedButton(
+                        onClick = onNewSpace,
+                        shape = RectangleShape,
+                        colors = carbonOutlinedButtonColors(),
+                        border = carbonOutlinedButtonBorder(),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
-                        item {
-                            Text(
-                                "Tags (${filteredTags.size})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                        if (filteredTags.isEmpty()) {
-                            item {
-                                Text(
-                                    "No matching tags.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        } else {
-                            item {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    filteredTags.forEach { bucket ->
-                                        MetadataChipCard(
-                                            label = "#${bucket.name}",
-                                            bucket = bucket,
-                                            onClick = { onOpenTagTasks(bucket.name) }
-                                        )
-                                    }
-                                }
-                            }
-                        }
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("New Custom View")
+                    }
 
-                        item {
-                            Spacer(Modifier.height(6.dp))
-                            Text(
-                                "Contexts (${filteredContexts.size})",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold
-                            )
+                    customSpaces.forEach { space ->
+                        val count = remember(state.allTasks, space) {
+                            SpaceEvaluator.evaluate(space, state.allTasks).size
                         }
-                        if (filteredContexts.isEmpty()) {
-                            item {
-                                Text(
-                                    "No matching @contexts.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        val isExpanded = expandedSpaces[space.id] == true
+                        val isActive = state.selectedSpaceId == space.slug || state.selectedSpaceId == space.id
+                        ExpandableSpaceRow(
+                            space = space,
+                            count = count,
+                            isActive = isActive,
+                            isDefault = false,
+                            expanded = isExpanded,
+                            onToggleExpand = { expandedSpaces[space.id] = !isExpanded },
+                            onOpen = { onSelectSpace(space.slug) },
+                            onEdit = { onEditSpace(space) },
+                            onDelete = { onDeleteSpace(space.slug) }
+                        )
+                    }
+                }
+            }
+
+            // 5. Built-in Views (Today, Inbox, Upcoming...) tucked into a collapsed-by-default box so they never clutter!
+            if (builtInSpaces.isNotEmpty()) {
+                item(key = "sec-builtin-spaces-$q") {
+                    CarbonBoxSection(
+                        title = "Built-in Views",
+                        collapsible = true,
+                        initiallyExpanded = false,
+                        headerTrailing = {
+                            CarbonBadge(text = "${builtInSpaces.size}")
+                        }
+                    ) {
+                        builtInSpaces.forEach { space ->
+                            val count = remember(state.allTasks, space) {
+                                SpaceEvaluator.evaluate(space, state.allTasks).size
                             }
-                        } else {
-                            item {
-                                FlowRow(
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    filteredContexts.forEach { bucket ->
-                                        MetadataChipCard(
-                                            label = "@${bucket.name}",
-                                            bucket = bucket,
-                                            onClick = { onOpenContextTasks(bucket.name) }
-                                        )
-                                    }
-                                }
-                            }
+                            val isExpanded = expandedSpaces[space.id] == true
+                            val isActive = state.selectedSpaceId == space.slug || state.selectedSpaceId == space.id
+                            ExpandableSpaceRow(
+                                space = space,
+                                count = count,
+                                isActive = isActive,
+                                isDefault = true,
+                                expanded = isExpanded,
+                                onToggleExpand = { expandedSpaces[space.id] = !isExpanded },
+                                onOpen = { onSelectSpace(space.slug) },
+                                onEdit = { onEditSpace(space) },
+                                onDelete = null
+                            )
                         }
                     }
                 }
@@ -314,8 +320,11 @@ fun ProjectsScreen(
 }
 
 @Composable
-private fun ProjectBucketCard(
+private fun ExpandableProjectRow(
     bucket: MetadataBucket,
+    previewTasks: List<TaskItem>,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
     onOpenTasks: () -> Unit,
     onOpenKanban: () -> Unit
 ) {
@@ -323,62 +332,279 @@ private fun ProjectBucketCard(
     val progress = if (total > 0) bucket.completedCount.toFloat() / total.toFloat() else 0f
     val dotColor = parseHexColor(bucket.colorHex)
 
-    Card(
+    Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onOpenTasks),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp)
+            .background(CarbonTokens.Layer01, RectangleShape)
+            .border(
+                CarbonTokens.BorderWidth,
+                if (expanded) CarbonTokens.Interactive else CarbonTokens.BorderSubtle,
+                RectangleShape
+            )
     ) {
-        Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min)
+                .clickable(onClick = onToggleExpand)
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(CarbonTokens.AccentBarWidth)
+                    .fillMaxHeight()
+                    .background(dotColor)
+            )
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f)
+                ) {
                     Box(
                         modifier = Modifier
-                            .size(12.dp)
-                            .clip(CircleShape)
-                            .background(dotColor)
+                            .size(8.dp)
+                            .background(dotColor, RectangleShape)
                     )
-                    Spacer(Modifier.width(10.dp))
+                    Spacer(Modifier.width(8.dp))
                     Text(
                         text = bucket.name,
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                        color = CarbonTokens.TextPrimary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onOpenKanban) {
-                    Icon(Icons.Default.ViewKanban, contentDescription = "Open Kanban for ${bucket.name}")
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    if (bucket.overdueCount > 0) {
+                        CarbonBadge(
+                            text = "${bucket.overdueCount}!",
+                            containerColor = CarbonTokens.ErrorSurface,
+                            contentColor = CarbonTokens.ErrorText,
+                            borderColor = CarbonTokens.SupportError
+                        )
+                    }
+                    CarbonBadge(
+                        text = "${bucket.openCount}",
+                        containerColor = CarbonTokens.Layer02,
+                        contentColor = CarbonTokens.InteractiveOnDark,
+                        borderColor = CarbonTokens.BorderSubtle
+                    )
+                    IconButton(
+                        onClick = onOpenTasks,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = "Open ${bucket.name} tasks",
+                            tint = CarbonTokens.InteractiveOnDark,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Icon(
+                        imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = if (expanded) "Collapse" else "Expand",
+                        tint = CarbonTokens.TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
+        }
 
-            LinearProgressIndicator(
-                progress = { progress },
+        if (expanded) {
+            CarbonDivider()
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(6.dp)
-                    .clip(RoundedCornerShape(3.dp))
-            )
+                    .background(CarbonTokens.Background, RectangleShape)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = CarbonTokens.Interactive,
+                    trackColor = CarbonTokens.Layer02,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp)
+                )
 
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text(
-                    text = "${bucket.openCount} open",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "${bucket.completedCount} done",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (bucket.overdueCount > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text(
-                        text = "${bucket.overdueCount} overdue",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.error
+                        text = "${bucket.openCount} OPEN",
+                        style = CarbonMonoStyle,
+                        color = CarbonTokens.InteractiveOnDark
                     )
+                    Text(
+                        text = "${bucket.completedCount} DONE",
+                        style = CarbonMonoStyle,
+                        color = CarbonTokens.TextSecondary
+                    )
+                    if (bucket.overdueCount > 0) {
+                        Text(
+                            text = "${bucket.overdueCount} OVERDUE",
+                            style = CarbonMonoStyle,
+                            color = CarbonTokens.ErrorText
+                        )
+                    }
+                }
+
+                if (previewTasks.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        previewTasks.forEach { task ->
+                            Text(
+                                text = "• ${task.title}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CarbonTokens.TextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenTasks,
+                        shape = RectangleShape,
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            containerColor = CarbonTokens.InfoSurface,
+                            contentColor = CarbonTokens.InteractiveOnDark
+                        ),
+                        border = carbonBorderStroke(CarbonTokens.Interactive),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                    ) {
+                        Text("Open Tasks")
+                    }
+                    OutlinedButton(
+                        onClick = onOpenKanban,
+                        shape = RectangleShape,
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(
+                            containerColor = CarbonTokens.Layer01,
+                            contentColor = CarbonTokens.TextPrimary
+                        ),
+                        border = carbonOutlinedButtonBorder(),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(38.dp)
+                    ) {
+                        Icon(Icons.Default.ViewKanban, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Kanban")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExpandableSpaceRow(
+    space: SpaceDefinition,
+    count: Int,
+    isActive: Boolean,
+    isDefault: Boolean,
+    expanded: Boolean,
+    onToggleExpand: () -> Unit,
+    onOpen: () -> Unit,
+    onEdit: () -> Unit,
+    onDelete: (() -> Unit)?
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(if (isActive) CarbonTokens.InfoSurface else CarbonTokens.Layer01, RectangleShape)
+            .border(
+                CarbonTokens.BorderWidth,
+                if (isActive || expanded) CarbonTokens.Interactive else CarbonTokens.BorderSubtle,
+                RectangleShape
+            )
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onToggleExpand)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
+                Text(
+                    text = space.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = CarbonTokens.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(Modifier.width(8.dp))
+                CarbonBadge(text = "$count")
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                IconButton(onClick = onOpen, modifier = Modifier.size(28.dp)) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = "Open ${space.name}",
+                        tint = CarbonTokens.InteractiveOnDark,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Icon(
+                    imageVector = if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                    contentDescription = if (expanded) "Collapse" else "Expand",
+                    tint = CarbonTokens.TextSecondary,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
+        if (expanded) {
+            CarbonDivider()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(CarbonTokens.Background, RectangleShape)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                val groupLabel = space.primaryTaskSection?.groupBy ?: "none"
+                Text(
+                    text = "slug:${space.slug} · group:$groupLabel",
+                    style = CarbonMonoStyle,
+                    color = CarbonTokens.TextSecondary,
+                    modifier = Modifier.weight(1f)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    IconButton(onClick = onEdit, modifier = Modifier.size(28.dp)) {
+                        Icon(Icons.Default.Edit, contentDescription = "Edit view", tint = CarbonTokens.TextSecondary, modifier = Modifier.size(16.dp))
+                    }
+                    if (!isDefault && onDelete != null) {
+                        IconButton(onClick = onDelete, modifier = Modifier.size(28.dp)) {
+                            Icon(Icons.Default.Delete, contentDescription = "Delete view", tint = CarbonTokens.ErrorText, modifier = Modifier.size(16.dp))
+                        }
+                    }
                 }
             }
         }
@@ -392,24 +618,28 @@ private fun MetadataChipCard(
     onClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(12.dp),
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        modifier = Modifier.clickable(onClick = onClick)
+        shape = RectangleShape,
+        color = CarbonTokens.Layer01,
+        modifier = Modifier
+            .border(CarbonTokens.BorderWidth, CarbonTokens.BorderSubtle, RectangleShape)
+            .clickable(onClick = onClick)
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = CarbonMonoStyle,
+                color = CarbonTokens.TextPrimary,
                 fontWeight = FontWeight.Medium
             )
-            Text(
+            CarbonBadge(
                 text = "${bucket.openCount}",
-                style = MaterialTheme.typography.labelSmall,
-                color = if (bucket.overdueCount > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                containerColor = if (bucket.overdueCount > 0) CarbonTokens.ErrorSurface else CarbonTokens.Layer02,
+                contentColor = if (bucket.overdueCount > 0) CarbonTokens.ErrorText else CarbonTokens.InteractiveOnDark,
+                borderColor = if (bucket.overdueCount > 0) CarbonTokens.SupportError else CarbonTokens.BorderSubtle
             )
         }
     }
