@@ -18,6 +18,7 @@ object NotificationHelper {
     const val CHANNEL_REMINDERS = "task_reminders"
     const val CHANNEL_BRIEFING = "daily_briefing"
 
+    const val ACTION_REMIND = "dev.taskforge.android.ACTION_TASK_REMINDER"
     const val ACTION_COMPLETE = "dev.taskforge.android.ACTION_COMPLETE_TASK"
     const val ACTION_SNOOZE = "dev.taskforge.android.ACTION_SNOOZE_TASK"
     const val EXTRA_TASK_ID = "extra_task_id"
@@ -125,10 +126,12 @@ object NotificationHelper {
 
         val subtitle = project?.let { "[[$it]]" } ?: "Obsidian Task"
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(dev.taskforge.android.R.drawable.ic_notification_reminder)
             .setContentTitle(title)
             .setContentText(subtitle)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setAutoCancel(true)
             .setContentIntent(openPending)
             .addAction(0, "Complete", completePending)
@@ -167,8 +170,8 @@ object NotificationHelper {
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_BRIEFING)
-            .setSmallIcon(android.R.drawable.ic_menu_today)
-            .setContentTitle("Tasker Daily Briefing")
+            .setSmallIcon(dev.taskforge.android.R.drawable.ic_notification_reminder)
+            .setContentTitle("TaskUtil Daily Briefing")
             .setContentText(body)
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setAutoCancel(true)
@@ -199,7 +202,7 @@ object NotificationHelper {
         )
 
         val notification = NotificationCompat.Builder(context, CHANNEL_REMINDERS)
-            .setSmallIcon(android.R.drawable.ic_popup_reminder)
+            .setSmallIcon(dev.taskforge.android.R.drawable.ic_notification_reminder)
             .setContentTitle("Missed Reminders (${missedTitles.size})")
             .setContentText(missedTitles.take(3).joinToString(" • "))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
