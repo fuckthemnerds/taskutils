@@ -119,7 +119,8 @@ class VaultTaskService(
         val sizeBytes: Long,
         val presetName: String,
         val tasks: List<TaskItem>,
-        val project: ProjectItem?
+        val project: ProjectItem?,
+        val meetingLinks: Map<String, Triple<String, String, String>> = emptyMap()
     )
 
     val configManager = VaultConfigManager(storage)
@@ -176,20 +177,7 @@ class VaultTaskService(
             val parsed = fileCache[entry.relativePath] ?: continue
             rawTasks.addAll(parsed.tasks)
             parsed.project?.let { allProjects.add(it) }
-
-            // Detect meeting note action item links (`- [[Task]]`)
-            val content = storage.readText(entry.relativePath)
-            if (content != null && content.contains("event:") && content.contains("event_date:")) {
-                val doc = FrontmatterDocument.parse(content)
-                val ev = doc.getScalar("event")
-                val ser = doc.getScalar("event_series") ?: ev
-                val dt = doc.getScalar("event_date")
-                if (ev != null && ser != null && dt != null) {
-                    Regex("-\\s+\\[\\[([^\\]|]+)(?:\\|[^\\]]*)?\\]\\]").findAll(doc.body).forEach { m ->
-                        meetingLinks[m.groupValues[1].trim().lowercase()] = Triple(ev, ser, dt)
-                    }
-                }
-            }
+            meetingLinks.putAll(parsed.meetingLinks)
         }
 
         // Resolve parentId, depth, and meeting action-item links
@@ -249,7 +237,7 @@ class VaultTaskService(
     }
 
     suspend fun ensureNotQuarantined(): VaultSnapshot {
-        val snap = getSnapshot(forceRefresh = true)
+        val snap = getSnapshot(forceRefresh = latestSnapshot.scannedFiles == 0)
         if (snap.health is SettingsHealth.Quarantined) {
             throw TaskForgeException(
                 ErrorCode.SETTINGS_QUARANTINED,
@@ -1125,13 +1113,27 @@ class VaultTaskService(
         val normalized = entry.relativePath.replace('\\', '/')
         val projDir = dialect.tasknotes.projectsFolder?.trim('/') ?: TASKUTIL_PROJECTS_DIR
 
+        val extractedMeetingLinks = if (content.contains("event:") && content.contains("event_date:")) {
+            val links = mutableMapOf<String, Triple<String, String, String>>()
+            val doc = FrontmatterDocument.parse(content)
+            val ev = doc.getScalar("event")
+            val ser = doc.getScalar("event_series") ?: ev
+            val dt = doc.getScalar("event_date")
+            if (ev != null && ser != null && dt != null) {
+                Regex("-\\s+\\[\\[([^\\]|]+)(?:\\|[^\\]]*)?\\]\\]").findAll(doc.body).forEach { m ->
+                    links[m.groupValues[1].trim().lowercase()] = Triple(ev, ser, dt)
+                }
+            }
+            links
+        } else emptyMap()
+
         if (normalized.startsWith("$projDir/") || normalized.startsWith("$TASKUTIL_PROJECTS_DIR/") || normalized.startsWith("$BEAUTY_PROJECTS_DIR/")) {
             val project = YamlTaskCodec.parseProject(normalized, content)
-            return CachedFileParse(entry.lastModifiedMillis, entry.sizeBytes, dialect.presetName, emptyList(), project)
+            return CachedFileParse(entry.lastModifiedMillis, entry.sizeBytes, dialect.presetName, emptyList(), project, extractedMeetingLinks)
         }
 
         if (normalized.startsWith("$BEAUTY_ROOT/") && !normalized.startsWith("$BEAUTY_ITEMS_DIR/")) {
-            return CachedFileParse(entry.lastModifiedMillis, entry.sizeBytes, dialect.presetName, emptyList(), null)
+            return CachedFileParse(entry.lastModifiedMillis, entry.sizeBytes, dialect.presetName, emptyList(), null, extractedMeetingLinks)
         }
 
         val yamlTask = YamlTaskCodec.parseTask(normalized, content, dialect)
@@ -1144,7 +1146,8 @@ class VaultTaskService(
                 sizeBytes = entry.sizeBytes,
                 presetName = dialect.presetName,
                 tasks = listOf(yamlTask) + bodyTasks,
-                project = null
+                project = null,
+                meetingLinks = extractedMeetingLinks
             )
         }
 
@@ -1157,7 +1160,8 @@ class VaultTaskService(
             sizeBytes = entry.sizeBytes,
             presetName = dialect.presetName,
             tasks = inlineTasks,
-            project = null
+            project = null,
+            meetingLinks = extractedMeetingLinks
         )
     }
 
