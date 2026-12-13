@@ -118,6 +118,57 @@ Notes for maintainers (see the comments in `flake.nix` for detail):
   (`resolutionStrategy`) in both the deps download and the offline build's
   vendor init script. The two mappings must stay in sync.
 
+## Releasing
+
+Releases are built locally (there is no CI); scripts mirror the rsvp-reader
+release flow:
+
+1. **Bump the version.** There is a single version everywhere: the Android
+   `versionName`/`versionCode` in `androidApp/build.gradle.kts`, the Obsidian
+   plugin `manifest.json`, and `nix/release.json`. Set all three with:
+
+   ```bash
+   node scripts/bump-version.mjs <semver> <versionCode>
+   ```
+
+   This also clears any hashes in `nix/release.json` (the new version has no
+   published tarballs yet).
+
+2. **Build the assets:**
+
+   ```bash
+   node scripts/build-release.mjs            # Linux tarball + Android APK
+   node scripts/build-release.mjs --linux    # tarball only (no Android SDK needed)
+   node scripts/build-release.mjs --android  # APK only (re-execs in nix develop)
+   ```
+
+   The script first checks all three version locations agree, then writes
+   `tasks-v<version>-<arch>-linux.tar.gz` (the `:cli:installDist` output,
+   built via `nix build .#tasks-src`) and `tasks-v<version>-android.apk` to
+   the gitignored `release-out/`, plus `SHA256SUMS.txt`. The Linux build
+   also writes the tarball's SRI hash into `nix/release.json` — commit that
+   file with the release.
+
+   Android signing is mandatory; the build fails without these env vars
+   (the script checks before invoking Gradle, and verifies the APK with
+   `apksigner` afterwards):
+
+   ```bash
+   ANDROID_KEYSTORE_PATH=/path/to/release.keystore   # or ANDROID_KEYSTORE_BASE64
+   ANDROID_KEYSTORE_PASSWORD=...  ANDROID_KEY_ALIAS=...
+   ANDROID_KEY_PASSWORD=...       # optional; defaults to the keystore password
+   ```
+
+   The Gradle build runs with `--no-daemon` so the daemon sees the signing
+   env vars, and retries up to 3 times (cold Gradle/Maven downloads
+   occasionally hit HTTP 429).
+
+3. **Publish manually:** commit `nix/release.json`, push, tag `v<version>`,
+   create the GitHub Release for the tag, and upload `release-out/*` as
+   assets. Once the tarball is published, the Nix default package flips to
+   the prebuilt `tasks-bin` (fetched from the release); `tasks-src` always
+   builds from source. See the Nix package section above.
+
 ## Modules
 
 | Module | Plugins | Depends on |
