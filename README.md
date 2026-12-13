@@ -32,6 +32,7 @@ inline markdown checkboxes (bracket fields `[key:: value]` or emoji).
 | [docs/OBSIDIAN_PLUGIN.md](docs/OBSIDIAN_PLUGIN.md) | Plugin install, views, settings, file format |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | Build, test, toolchain, artifacts |
 | [docs/STYLE_GUIDE.md](docs/STYLE_GUIDE.md) | Android UI design system (Gray 100) |
+| [CHANGELOG.md](CHANGELOG.md) | Release history |
 
 ## Quick start
 

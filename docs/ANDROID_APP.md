@@ -7,7 +7,7 @@ access.
 
 - Package: `dev.taskforge.android`
 - App label: **TaskUtil** (`strings.xml`); the in-app top bar reads **TASKER**
-- Min SDK 26, target/compile SDK 35, version `0.1.0`
+- Min SDK 26, target/compile SDK 35, version `1.0.0`
 - UI design system: [STYLE_GUIDE.md](STYLE_GUIDE.md)
 
 ## Source map

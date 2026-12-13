@@ -199,7 +199,7 @@ From `gradle/libs.versions.toml`:
 | JUnit 4 | 4.13.2 |
 
 Android: `compileSdk 35`, `minSdk 26`, `targetSdk 35`, namespace/applicationId
-`dev.taskforge.android`, version `0.1.0`.
+`dev.taskforge.android`, version `1.0.0` (versionCode `10000`).
 
 ## Repository layout
 
