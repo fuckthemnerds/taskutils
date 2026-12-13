@@ -7,3 +7,5 @@ local.properties
 result
 result-*
 release-out/
+*.keystore
+*.jks

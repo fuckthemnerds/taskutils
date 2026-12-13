@@ -159,6 +159,13 @@ release flow:
    ANDROID_KEY_PASSWORD=...       # optional; defaults to the keystore password
    ```
 
+   The production keystore lives outside the repo at
+   `~/.config/tasker/release.keystore`, with its passwords in
+   `~/.config/tasker/release-signing.env` (mode 600) — load that file into
+   the environment to build release APKs. Back both files up off-machine:
+   losing the keystore means existing installs can never be updated in
+   place. Keystore files are gitignored (`*.keystore`, `*.jks`) as a guard.
+
    The Gradle build runs with `--no-daemon` so the daemon sees the signing
    env vars, and retries up to 3 times (cold Gradle/Maven downloads
    occasionally hit HTTP 429).
