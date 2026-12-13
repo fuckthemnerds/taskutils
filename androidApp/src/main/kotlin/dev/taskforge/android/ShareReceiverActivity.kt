@@ -57,7 +57,7 @@ class ShareReceiverActivity : ComponentActivity() {
                     if (storage == null) {
                         Toast.makeText(
                             this@ShareReceiverActivity,
-                            "Set up your vault in Tasker first",
+                            "Set up your vault in TaskUtil first",
                             Toast.LENGTH_LONG
                         ).show()
                         finish()
@@ -104,7 +104,7 @@ class ShareReceiverActivity : ComponentActivity() {
                                             TaskForgeWidgetProvider.refreshAllWidgets(this@ShareReceiverActivity)
                                             Toast.makeText(
                                                 this@ShareReceiverActivity,
-                                                "Task added to Tasker",
+                                                "Task added to TaskUtil",
                                                 Toast.LENGTH_SHORT
                                             ).show()
                                         }.onFailure { err ->

@@ -19,7 +19,7 @@ data class AppPreferencesState(
     val vaultDirectPath: String? = null,
     val preferDirectFileAccess: Boolean = true,
     val defaultCaptureInline: Boolean = false,
-    val defaultInlineFile: String = "TaskForge.md",
+    val defaultInlineFile: String = "taskutil/TaskUtil.md",
     val notificationsEnabled: Boolean = true,
     val dailyBriefingEnabled: Boolean = true,
     val dailyBriefingHour: Int = 8,
@@ -55,7 +55,7 @@ class VaultPreferences(private val context: Context) {
             vaultDirectPath = prefs[Keys.VAULT_DIRECT_PATH],
             preferDirectFileAccess = prefs[Keys.PREFER_DIRECT_FILE_ACCESS] ?: true,
             defaultCaptureInline = prefs[Keys.DEFAULT_CAPTURE_INLINE] ?: false,
-            defaultInlineFile = prefs[Keys.DEFAULT_INLINE_FILE] ?: "TaskForge.md",
+            defaultInlineFile = prefs[Keys.DEFAULT_INLINE_FILE] ?: "taskutil/TaskUtil.md",
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
             dailyBriefingEnabled = prefs[Keys.DAILY_BRIEFING_ENABLED] ?: true,
             dailyBriefingHour = prefs[Keys.DAILY_BRIEFING_HOUR] ?: 8,
@@ -96,7 +96,7 @@ class VaultPreferences(private val context: Context) {
     suspend fun setDefaultCaptureMode(inline: Boolean, inlineFile: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.DEFAULT_CAPTURE_INLINE] = inline
-            prefs[Keys.DEFAULT_INLINE_FILE] = inlineFile.ifBlank { "TaskForge.md" }
+            prefs[Keys.DEFAULT_INLINE_FILE] = inlineFile.ifBlank { "taskutil/TaskUtil.md" }
         }
     }
 
