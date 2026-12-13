@@ -174,6 +174,17 @@
             mainProgram = "tasks";
           };
         });
+
+      # Prebuilt release fallback (mirrors rsvp-reader): once
+      # scripts/build-release.mjs has built a tarball and written its hash
+      # into nix/release.json, the default package fetches that tarball
+      # from the GitHub Release instead of building from source. Empty
+      # hashes (initial state, and right after a version bump) mean
+      # "build from source"; tasks-src always builds from source and is
+      # what the release build itself uses.
+      release = builtins.fromJSON (builtins.readFile ./nix/release.json);
+      hasPrebuilt = system:
+        (builtins.hasAttr system release.hashes) && (release.hashes.${system} != "");
     in
     {
       devShells = forAllSystems (system:
@@ -206,15 +217,25 @@
           };
         });
 
-      packages = forAllSystems (system: {
-        tasks = tasksPackage system;
-        default = tasksPackage system;
-      });
+      packages = forAllSystems (system:
+        {
+          tasks-src = tasksPackage system;
+        }
+        // nixpkgs.lib.optionalAttrs (hasPrebuilt system) {
+          tasks-bin = (pkgsFor system).callPackage ./nix/package-bin.nix {};
+        }
+        // {
+          tasks =
+            if hasPrebuilt system
+            then self.packages.${system}.tasks-bin
+            else tasksPackage system;
+          default = self.packages.${system}.tasks;
+        });
 
       apps = forAllSystems (system: {
         default = {
           type = "app";
-          program = "${tasksPackage system}/bin/tasks";
+          program = "${self.packages.${system}.default}/bin/tasks";
         };
       });
     };
