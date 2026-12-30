@@ -269,6 +269,77 @@ function parseReminderMillis(reminderStr) {
   return null;
 }
 
+function computeNextRecurrenceDate(recurrenceStr, currentDateStr, now = new Date()) {
+  const raw = String(recurrenceStr || "").replace(/^rrule:/i, "").trim();
+  if (!raw) return "";
+  let freq = "";
+  let interval = 1;
+  let weekdays = [];
+  let basedOnCompletion = false;
+
+  if (/freq=/i.test(raw)) {
+    for (const part of raw.split(";")) {
+      const [k, v] = part.split("=", 2);
+      if (!k || !v) continue;
+      const key = k.trim().toUpperCase();
+      const val = v.trim().toUpperCase();
+      if (key === "FREQ") freq = val;
+      else if (key === "INTERVAL") interval = Math.max(1, parseInt(val, 10) || 1);
+      else if (key === "BYDAY") {
+        const dayMap = { MO: 1, TU: 2, WE: 3, TH: 4, FR: 5, SA: 6, SU: 0 };
+        weekdays = val.split(",").map((d) => dayMap[d.trim().slice(0, 2)]).filter((n) => n !== undefined);
+      }
+    }
+  } else {
+    const norm = raw.toLowerCase();
+    basedOnCompletion = norm.endsWith("when done");
+    const stripped = norm.replace(/\s*when done$/, "").trim();
+    if (stripped === "daily") freq = "DAILY";
+    else if (stripped === "weekly") freq = "WEEKLY";
+    else if (stripped === "monthly") freq = "MONTHLY";
+    else if (stripped === "yearly" || stripped === "annually") freq = "YEARLY";
+    else if (stripped === "every weekday") {
+      freq = "WEEKLY";
+      weekdays = [1, 2, 3, 4, 5];
+    } else {
+      const m = stripped.match(/^every\s+(?:(\d+)\s+)?(day|days|daily|week|weeks|weekly|month|months|monthly|year|years|yearly)/i);
+      if (m) {
+        interval = Math.max(1, parseInt(m[1] || "1", 10) || 1);
+        const u = m[2].toLowerCase();
+        if (u.startsWith("day") || u === "daily") freq = "DAILY";
+        else if (u.startsWith("week") || u === "weekly") freq = "WEEKLY";
+        else if (u.startsWith("month") || u === "monthly") freq = "MONTHLY";
+        else if (u.startsWith("year") || u === "yearly") freq = "YEARLY";
+      }
+    }
+  }
+  if (!freq) return "";
+
+  const base = (!basedOnCompletion && /^\d{4}-\d{2}-\d{2}$/.test(String(currentDateStr || "")))
+    ? new Date(`${currentDateStr}T00:00:00`)
+    : new Date(now.getFullYear(), now.getMonth(), now.getDate());
+
+  if (freq === "WEEKLY" && weekdays.length > 0) {
+    const curDay = base.getDay();
+    const sorted = [...weekdays].sort((a, b) => ((a + 6) % 7) - ((b + 6) % 7));
+    const curIdx = (curDay + 6) % 7;
+    const nextSameWeek = sorted.find((d) => ((d + 6) % 7) > curIdx);
+    if (nextSameWeek !== undefined) {
+      return formatLocalDate(addDays(base, ((nextSameWeek + 6) % 7) - curIdx));
+    }
+    const firstIdx = (sorted[0] + 6) % 7;
+    const delta = (interval - 1) * 7 + (7 - curIdx + firstIdx);
+    return formatLocalDate(addDays(base, delta));
+  }
+
+  const next = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  if (freq === "DAILY") next.setDate(next.getDate() + interval);
+  else if (freq === "WEEKLY") next.setDate(next.getDate() + interval * 7);
+  else if (freq === "MONTHLY") next.setMonth(next.getMonth() + interval);
+  else if (freq === "YEARLY") next.setFullYear(next.getFullYear() + interval);
+  return formatLocalDate(next);
+}
+
 function extractMarkdownBody(rawContent) {
   const s = String(rawContent || "");
   const m = s.match(/^---\r?\n[\s\S]*?\r?\n---(?:\r?\n|$)([\s\S]*)$/);
@@ -611,6 +682,9 @@ class TaskStore {
         if (updates.scheduled) fm.scheduled = updates.scheduled;
         else delete fm.scheduled;
       }
+      if (updates.completeInstances !== undefined) {
+        fm.complete_instances = updates.completeInstances;
+      }
       if (updates.reminder !== undefined) {
         if (updates.reminder) fm.reminders = [updates.reminder];
         else {
@@ -671,8 +745,34 @@ class TaskStore {
   }
 
   async toggleComplete(task) {
-    const nextStatus = isClosedStatus(task.status) ? "open" : "done";
+    const isCompleting = !isClosedStatus(task.status);
+    if (isCompleting && task.recurrence) {
+      const nextDueDate = computeNextRecurrenceDate(task.recurrence, task.dueDate || task.scheduledDate);
+      if (nextDueDate) {
+        const nextDue = task.dueTime ? `${nextDueDate}T${task.dueTime}` : nextDueDate;
+        const todayStr = formatLocalDate(new Date());
+        const cache = this.app.metadataCache.getFileCache(task.file);
+        const existingInstances = Array.isArray(cache?.frontmatter?.complete_instances)
+          ? [...cache.frontmatter.complete_instances]
+          : [];
+        if (!existingInstances.includes(todayStr)) existingInstances.push(todayStr);
+        await this.updateTask(task, {
+          status: "open",
+          due: nextDue,
+          completeInstances: existingInstances,
+        });
+        return;
+      }
+    }
+    const nextStatus = isCompleting ? "done" : "open";
     await this.updateTask(task, { status: nextStatus });
+    if (isCompleting) {
+      if (task.onCompletion === "archive") {
+        await this.archiveTask(task);
+      } else if (task.onCompletion === "delete") {
+        await this.deleteTask(task);
+      }
+    }
   }
 
   async archiveTask(task) {
@@ -779,9 +879,11 @@ class TaskEditorModal extends Modal {
       dueDate: this.task?.dueDate || extractDatePart(this.initialDefaults.due) || "",
       dueTime: this.task?.dueTime || extractTimePart(this.initialDefaults.due) || "",
       scheduledDate: this.task?.scheduledDate || "",
+      scheduledTime: extractTimePart(this.task?.scheduled || "") || "",
       reminderDate: extractDatePart(this.task?.reminder || this.initialDefaults.reminder) || "",
       reminderTime: extractTimePart(this.task?.reminder || this.initialDefaults.reminder) || "",
       project: this.task?.projects?.[0] || this.initialDefaults.project || "",
+      extraProjects: (this.task?.projects || []).slice(1),
       tags: [...(this.task?.tags || this.initialDefaults.tags || [])],
       contexts: [...(this.task?.contexts || this.initialDefaults.contexts || [])],
       recurrence: this.task?.recurrence || "",
@@ -892,7 +994,7 @@ class TaskEditorModal extends Modal {
       this.app.vault.cachedRead(this.task.file).then((raw) => {
         if (state.notesDirty) return;
         const body = extractMarkdownBody(raw);
-        if (body && !state.notes) {
+        if (body) {
           state.notes = body;
           descEl.value = body;
           this.autoResizeTextarea(descEl);
@@ -921,15 +1023,20 @@ class TaskEditorModal extends Modal {
         state.reminderDate || state.reminderTime
           ? `${state.reminderDate || state.dueDate || formatLocalDate(new Date())}T${state.reminderTime || "09:00"}`
           : "";
-      const projects = state.project ? [state.project] : [];
+      const scheduled = state.scheduledDate
+        ? state.scheduledTime
+          ? `${state.scheduledDate}T${state.scheduledTime}`
+          : state.scheduledDate
+        : "";
+      const projects = Array.from(new Set([state.project, ...(state.extraProjects || [])].filter(Boolean)));
 
       if (isEdit) {
-        await this.store.updateTask(this.task, {
+        const updates = {
           title,
           status: state.status,
           priority: state.priority,
           due,
-          scheduled: state.scheduledDate,
+          scheduled,
           reminder,
           recurrence: state.recurrence.trim(),
           projects,
@@ -937,9 +1044,12 @@ class TaskEditorModal extends Modal {
           contexts: state.contexts,
           parent: state.parent,
           onCompletion: state.onCompletion,
-          notes: state.notes,
           description: state.notes,
-        });
+        };
+        if (state.notesDirty) {
+          updates.notes = state.notes;
+        }
+        await this.store.updateTask(this.task, updates);
         new Notice(`Updated "${title}"`);
       } else {
         await this.store.createTask({
