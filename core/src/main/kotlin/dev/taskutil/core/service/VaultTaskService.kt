@@ -140,8 +140,12 @@ class VaultTaskService(
     )
 
     suspend fun refresh(): VaultSnapshot = mutex.withLock {
+        refreshUnlocked()
+    }
+
+    private suspend fun refreshUnlocked(): VaultSnapshot {
         val entries = storage.listMarkdownFiles()
-        val loadedConfig = configManager.loadState(hasLegacyFolderHint = false)
+        val loadedConfig = configManager.loadState(hasLegacyFolderHint = null)
         val dialect = loadedConfig.dialect
 
         val activePaths = entries.mapTo(HashSet()) { it.relativePath }
@@ -216,7 +220,7 @@ class VaultTaskService(
             properties = loadedConfig.properties,
             scannedFiles = entries.size
         )
-        latestSnapshot
+        return latestSnapshot
     }
 
     private fun computeHierarchyDepth(task: TaskItem, byRef: Map<String, TaskItem>): Int {
@@ -236,8 +240,21 @@ class VaultTaskService(
         return if (forceRefresh || latestSnapshot.scannedFiles == 0) refresh() else latestSnapshot
     }
 
+    private suspend fun getSnapshotUnlocked(forceRefresh: Boolean = false): VaultSnapshot {
+        return if (forceRefresh || latestSnapshot.scannedFiles == 0) refreshUnlocked() else latestSnapshot
+    }
+
     suspend fun ensureNotQuarantined(): VaultSnapshot {
         val snap = getSnapshot(forceRefresh = latestSnapshot.scannedFiles == 0)
+        return checkNotQuarantined(snap)
+    }
+
+    private suspend fun ensureNotQuarantinedUnlocked(): VaultSnapshot {
+        val snap = getSnapshotUnlocked(forceRefresh = latestSnapshot.scannedFiles == 0)
+        return checkNotQuarantined(snap)
+    }
+
+    private fun checkNotQuarantined(snap: VaultSnapshot): VaultSnapshot {
         if (snap.health is SettingsHealth.Quarantined) {
             throw TaskUtilException(
                 ErrorCode.SETTINGS_QUARANTINED,
@@ -248,14 +265,18 @@ class VaultTaskService(
         return snap
     }
 
-    suspend fun initializeVaultSettings(preset: String? = null): VaultSnapshot {
+    suspend fun initializeVaultSettings(preset: String? = null): VaultSnapshot = mutex.withLock {
         configManager.initializeVaultSettings(preset)
         fileCache.clear()
-        return refresh()
+        refreshUnlocked()
     }
 
     suspend fun resolveTask(ref: String, forceRefresh: Boolean = false): TaskItem {
         val snap = getSnapshot(forceRefresh)
+        return resolveTaskInSnapshot(snap, ref)
+    }
+
+    private fun resolveTaskInSnapshot(snap: VaultSnapshot, ref: String): TaskItem {
         val trimmed = ref.trim()
         // 1. Exact stableId or exact id
         snap.tasks.firstOrNull { it.stableId == trimmed || it.id == trimmed }?.let { return it }
@@ -363,8 +384,15 @@ class VaultTaskService(
     suspend fun createTask(
         request: NewTaskRequest,
         now: LocalDateTime = LocalDateTime.now()
+    ): TaskItem = mutex.withLock {
+        createTaskUnlocked(request, now)
+    }
+
+    private suspend fun createTaskUnlocked(
+        request: NewTaskRequest,
+        now: LocalDateTime = LocalDateTime.now()
     ): TaskItem {
-        val snap = ensureNotQuarantined()
+        val snap = ensureNotQuarantinedUnlocked()
         val dialect = snap.dialect
 
         // Apply space add_recipe defaults if spaceId is provided
@@ -408,7 +436,7 @@ class VaultTaskService(
             }
             storage.writeText(targetInline, updatedContent)
             invalidateFile(targetInline)
-            val refreshed = refresh()
+            val refreshed = refreshUnlocked()
             return refreshed.tasks.lastOrNull {
                 it.source is TaskSource.InlineLine &&
                     it.source.relativePath == targetInline &&
@@ -418,18 +446,13 @@ class VaultTaskService(
 
         val targetFolder = dialect.yamlNotes.folder.trim('/')
         val baseName = YamlTaskCodec.sanitizeFileName(effectiveReq.title)
-        var candidatePath = "$targetFolder/$baseName.md"
-        var counter = 2
-        while (storage.readText(candidatePath) != null) {
-            candidatePath = "$targetFolder/$baseName ($counter).md"
-            counter++
-        }
+        val candidatePath = uniqueRelativePath("$targetFolder/$baseName.md")
         validateWriteTarget(candidatePath, dialect)
 
         val (id, content) = YamlTaskCodec.createNewTaskContent(effectiveReq, now, dialect)
         storage.writeText(candidatePath, content)
         invalidateFile(candidatePath)
-        val refreshed = refresh()
+        val refreshed = refreshUnlocked()
         return refreshed.tasks.firstOrNull { it.stableId == id || it.id == id || it.source.relativePath == candidatePath }
             ?: YamlTaskCodec.parseTask(candidatePath, content, dialect)!!
     }
@@ -438,11 +461,11 @@ class VaultTaskService(
         explicitId: String,
         request: NewTaskRequest,
         now: LocalDateTime = LocalDateTime.now()
-    ): TaskItem {
-        val snap = ensureNotQuarantined()
+    ): TaskItem = mutex.withLock {
+        val snap = ensureNotQuarantinedUnlocked()
         val existing = snap.tasks.firstOrNull { it.stableId == explicitId || it.id == explicitId }
-        return if (existing != null) {
-            updateTask(
+        if (existing != null) {
+            updateTaskUnlocked(
                 existing.id,
                 TaskMutation(
                     title = request.title,
@@ -461,18 +484,28 @@ class VaultTaskService(
                 now
             )
         } else {
-            createTask(request.copy(explicitId = explicitId), now)
+            createTaskUnlocked(request.copy(explicitId = explicitId), now)
         }
     }
 
     suspend fun updateTask(
         taskId: String,
         mutation: TaskMutation,
-        now: LocalDateTime = LocalDateTime.now()
+        now: LocalDateTime = LocalDateTime.now(),
+        deferRefresh: Boolean = false
+    ): TaskItem = mutex.withLock {
+        updateTaskUnlocked(taskId, mutation, now, deferRefresh)
+    }
+
+    private suspend fun updateTaskUnlocked(
+        taskId: String,
+        mutation: TaskMutation,
+        now: LocalDateTime = LocalDateTime.now(),
+        deferRefresh: Boolean = false
     ): TaskItem {
-        val snap = ensureNotQuarantined()
+        val snap = ensureNotQuarantinedUnlocked()
         val dialect = snap.dialect
-        val current = resolveTask(taskId, forceRefresh = false)
+        val current = resolveTaskInSnapshot(snap, taskId)
 
         if (mutation.ifHash != null && current.contentHash != mutation.ifHash) {
             throw TaskUtilException(
@@ -496,7 +529,7 @@ class VaultTaskService(
                 val updatedContent = YamlTaskCodec.applyMutation(existingContent, mutation, now, dialect)
                 storage.writeText(src.relativePath, updatedContent)
                 invalidateFile(src.relativePath)
-                refresh()
+                if (!deferRefresh) refreshUnlocked()
                 YamlTaskCodec.parseTask(src.relativePath, updatedContent, dialect)!!
             }
             is TaskSource.InlineLine -> {
@@ -511,7 +544,7 @@ class VaultTaskService(
                 )
                 storage.writeText(src.relativePath, updatedContent)
                 invalidateFile(src.relativePath)
-                refresh()
+                if (!deferRefresh) refreshUnlocked()
                 InlineTaskCodec.parseLine(src.relativePath, src.lineNumber, updatedLine, dialect)!!
             }
         }
@@ -523,11 +556,12 @@ class VaultTaskService(
                 val loaded = configManager.loadState()
                 val prevStatusName = loaded.parentCascade[parentKey]
                 if (prevStatusName != null) {
-                    val parentTask = getTaskById(parentKey, forceRefresh = true)
+                    val refreshedSnap = getSnapshotUnlocked(forceRefresh = true)
+                    val parentTask = runCatching { resolveTaskInSnapshot(refreshedSnap, parentKey) }.getOrNull()
                     if (parentTask != null && parentTask.status.isTerminal) {
                         val updatedCascade = loaded.parentCascade.toMutableMap().apply { remove(parentKey) }
                         configManager.saveParentCascade(updatedCascade)
-                        updateTask(parentTask.id, TaskMutation(status = TaskStatus.fromYaml(prevStatusName)), now)
+                        updateTaskUnlocked(parentTask.id, TaskMutation(status = TaskStatus.fromYaml(prevStatusName)), now, deferRefresh)
                     }
                 }
             }
@@ -543,11 +577,20 @@ class VaultTaskService(
 
     suspend fun completeTaskDetailed(
         taskId: String,
-        now: LocalDateTime = LocalDateTime.now()
+        now: LocalDateTime = LocalDateTime.now(),
+        deferRefresh: Boolean = false
+    ): CompleteTaskResult = mutex.withLock {
+        completeTaskDetailedUnlocked(taskId, now, deferRefresh)
+    }
+
+    private suspend fun completeTaskDetailedUnlocked(
+        taskId: String,
+        now: LocalDateTime = LocalDateTime.now(),
+        deferRefresh: Boolean = false
     ): CompleteTaskResult {
-        val snap = ensureNotQuarantined()
+        val snap = ensureNotQuarantinedUnlocked()
         val dialect = snap.dialect
-        val current = resolveTask(taskId, forceRefresh = false)
+        val current = resolveTaskInSnapshot(snap, taskId)
         val ctx = TaskCorpusContext(snap.tasks, now.toLocalDate(), dialect)
         val wasBlocked = ctx.isTaskBlocked(current)
 
@@ -589,7 +632,7 @@ class VaultTaskService(
                     val finalContent = doc.render()
                     storage.writeText(src.relativePath, finalContent)
                     invalidateFile(src.relativePath)
-                    refresh()
+                    if (!deferRefresh) refreshUnlocked()
                     YamlTaskCodec.parseTask(src.relativePath, finalContent, dialect)!!
                 }
                 is TaskSource.InlineLine -> {
@@ -625,7 +668,7 @@ class VaultTaskService(
                     }
                     storage.writeText(src.relativePath, updatedContent)
                     invalidateFile(src.relativePath)
-                    refresh()
+                    if (!deferRefresh) refreshUnlocked()
                     InlineTaskCodec.parseLine(src.relativePath, src.lineNumber, nextOpenLine, dialect)!!
                 }
             }
@@ -633,17 +676,17 @@ class VaultTaskService(
         }
 
         // Non-recurring completion
-        var resultTask = updateTask(taskId, TaskMutation(status = TaskStatus.DONE), now)
+        var resultTask = updateTaskUnlocked(taskId, TaskMutation(status = TaskStatus.DONE), now, deferRefresh = false)
         var archived = false
         var deleted = false
 
         when (current.onCompletion) {
             OnCompletionAction.ARCHIVE -> {
-                resultTask = archiveTask(resultTask.id)
+                resultTask = archiveTaskUnlocked(resultTask.id)
                 archived = true
             }
             OnCompletionAction.DELETE -> {
-                deleteTask(resultTask.id)
+                deleteTaskUnlocked(resultTask.id)
                 deleted = true
             }
             OnCompletionAction.KEEP -> Unit
@@ -653,7 +696,7 @@ class VaultTaskService(
         if (dialect.completeParentWithLastSubtask) {
             val parentKey = current.parentId ?: current.parent
             if (parentKey != null) {
-                val latestSnap = getSnapshot(forceRefresh = true)
+                val latestSnap = getSnapshotUnlocked(forceRefresh = true)
                 val latestCtx = TaskCorpusContext(latestSnap.tasks, now.toLocalDate(), dialect)
                 val parentTask = latestCtx.byAnyId[parentKey] ?: latestCtx.byAnyId[parentKey.lowercase()]
                 if (parentTask != null && !parentTask.status.isTerminal) {
@@ -663,7 +706,7 @@ class VaultTaskService(
                         val cascade = loaded.parentCascade.toMutableMap()
                         cascade[parentTask.stableId ?: parentTask.id] = parentTask.status.yamlValue
                         configManager.saveParentCascade(cascade)
-                        updateTask(parentTask.id, TaskMutation(status = TaskStatus.DONE), now)
+                        updateTaskUnlocked(parentTask.id, TaskMutation(status = TaskStatus.DONE), now, deferRefresh)
                     }
                 }
             }
@@ -672,23 +715,29 @@ class VaultTaskService(
         return CompleteTaskResult(resultTask, was_dependency_blocked = wasBlocked, archived = archived, deleted = deleted)
     }
 
-    suspend fun archiveTask(taskId: String): TaskItem {
-        val snap = ensureNotQuarantined()
+    suspend fun archiveTask(taskId: String): TaskItem = mutex.withLock {
+        archiveTaskUnlocked(taskId)
+    }
+
+    private suspend fun archiveTaskUnlocked(taskId: String): TaskItem {
+        val snap = ensureNotQuarantinedUnlocked()
         val dialect = snap.dialect
-        val current = resolveTask(taskId, forceRefresh = false)
+        val current = resolveTaskInSnapshot(snap, taskId)
 
         return when (val src = current.source) {
             is TaskSource.YamlFile -> {
                 val archiveDir = dialect.archive.yamlNotesArchiveFolder.trim('/')
                 val fileName = src.relativePath.substringAfterLast('/')
-                val dest = "$archiveDir/$fileName"
+                val desiredDest = "$archiveDir/$fileName"
+                val dest = if (src.relativePath == desiredDest) desiredDest else uniqueRelativePath(desiredDest)
                 if (src.relativePath != dest) {
                     storage.move(src.relativePath, dest)
                     invalidateFile(src.relativePath)
                     invalidateFile(dest)
-                    refresh()
+                    refreshUnlocked()
                 }
-                getTaskById(current.stableId ?: current.id, forceRefresh = true)
+                val refreshed = getSnapshotUnlocked(forceRefresh = true)
+                runCatching { resolveTaskInSnapshot(refreshed, current.stableId ?: current.id) }.getOrNull()
                     ?: current.copy(source = TaskSource.YamlFile(dest))
             }
             is TaskSource.InlineLine -> {
@@ -710,15 +759,29 @@ class VaultTaskService(
                 }
                 storage.writeText(archiveFile, appended)
                 invalidateFile(archiveFile)
-                refresh()
+                refreshUnlocked()
                 current.copy(source = src.copy(relativePath = archiveFile))
             }
         }
     }
 
-    suspend fun deleteTask(taskId: String, confirmTitle: String? = null, requireConfirm: Boolean = false): Boolean {
-        val snap = ensureNotQuarantined()
-        val current = resolveTask(taskId, forceRefresh = false)
+    suspend fun deleteTask(
+        taskId: String,
+        confirmTitle: String? = null,
+        requireConfirm: Boolean = false,
+        deferRefresh: Boolean = false
+    ): Boolean = mutex.withLock {
+        deleteTaskUnlocked(taskId, confirmTitle, requireConfirm, deferRefresh)
+    }
+
+    private suspend fun deleteTaskUnlocked(
+        taskId: String,
+        confirmTitle: String? = null,
+        requireConfirm: Boolean = false,
+        deferRefresh: Boolean = false
+    ): Boolean {
+        val snap = ensureNotQuarantinedUnlocked()
+        val current = resolveTaskInSnapshot(snap, taskId)
         if (requireConfirm) {
             if (confirmTitle.isNullOrBlank() || !confirmTitle.equals(current.title, ignoreCase = true)) {
                 throw TaskUtilException(
@@ -729,10 +792,10 @@ class VaultTaskService(
         }
         return when (val src = current.source) {
             is TaskSource.YamlFile -> {
-                val trashPath = ".trash/${src.relativePath.substringAfterLast('/')}"
+                val trashPath = uniqueRelativePath(".trash/${src.relativePath.substringAfterLast('/')}")
                 val moved = storage.move(src.relativePath, trashPath)
                 invalidateFile(src.relativePath)
-                refresh()
+                if (!deferRefresh) refreshUnlocked()
                 moved
             }
             is TaskSource.InlineLine -> {
@@ -740,23 +803,45 @@ class VaultTaskService(
                 val updated = InlineTaskCodec.deleteLineInFile(existing, src.lineNumber, src.rawLine)
                 storage.writeText(src.relativePath, updated)
                 invalidateFile(src.relativePath)
-                refresh()
+                if (!deferRefresh) refreshUnlocked()
                 true
             }
         }
     }
 
-    suspend fun moveTask(taskId: String, targetPath: String, sectionHeader: String? = null): TaskItem {
-        val snap = ensureNotQuarantined()
-        val current = resolveTask(taskId, forceRefresh = false)
+    suspend fun moveTask(
+        taskId: String,
+        targetPath: String,
+        sectionHeader: String? = null,
+        deferRefresh: Boolean = false
+    ): TaskItem = mutex.withLock {
+        moveTaskUnlocked(taskId, targetPath, sectionHeader, deferRefresh)
+    }
+
+    private suspend fun moveTaskUnlocked(
+        taskId: String,
+        targetPath: String,
+        sectionHeader: String? = null,
+        deferRefresh: Boolean = false
+    ): TaskItem {
+        val snap = ensureNotQuarantinedUnlocked()
+        val current = resolveTaskInSnapshot(snap, taskId)
         return when (val src = current.source) {
             is TaskSource.YamlFile -> {
-                val dest = if (targetPath.endsWith(".md", ignoreCase = true)) targetPath else "${targetPath.trim('/')}/${src.relativePath.substringAfterLast('/')}"
+                val desiredDest = if (targetPath.endsWith(".md", ignoreCase = true)) targetPath else "${targetPath.trim('/')}/${src.relativePath.substringAfterLast('/')}"
+                val normSrc = src.relativePath.replace('\\', '/').trim('/')
+                val normDest = desiredDest.replace('\\', '/').trim('/')
+                if (normSrc == normDest) {
+                    return current
+                }
+                val dest = uniqueRelativePath(desiredDest)
                 storage.move(src.relativePath, dest)
                 invalidateFile(src.relativePath)
                 invalidateFile(dest)
-                refresh()
-                getTaskById(current.stableId ?: current.id, forceRefresh = true) ?: current.copy(source = TaskSource.YamlFile(dest))
+                if (!deferRefresh) refreshUnlocked()
+                val refreshed = getSnapshotUnlocked(forceRefresh = !deferRefresh)
+                runCatching { resolveTaskInSnapshot(refreshed, current.stableId ?: current.id) }.getOrNull()
+                    ?: current.copy(source = TaskSource.YamlFile(dest))
             }
             is TaskSource.InlineLine -> {
                 val srcContent = storage.readText(src.relativePath)
@@ -767,27 +852,25 @@ class VaultTaskService(
 
                 val destContent = storage.readText(targetPath).orEmpty()
                 val lineToInsert = src.rawLine.trimStart()
-                val updatedDest = if (!sectionHeader.isNullOrBlank() && destContent.contains(sectionHeader)) {
-                    destContent.replaceFirst(sectionHeader, "$sectionHeader\n$lineToInsert")
-                } else if (!sectionHeader.isNullOrBlank()) {
-                    val base = destContent.trimEnd()
-                    if (base.isEmpty()) "$sectionHeader\n$lineToInsert\n" else "$base\n\n$sectionHeader\n$lineToInsert\n"
-                } else {
-                    val base = destContent.trimEnd()
-                    if (base.isEmpty()) "$lineToInsert\n" else "$base\n$lineToInsert\n"
-                }
+                val updatedDest = insertUnderSectionHeading(destContent, lineToInsert, sectionHeader)
                 storage.writeText(targetPath, updatedDest)
                 invalidateFile(targetPath)
-                refresh()
-                getTaskById(current.stableId ?: current.id, forceRefresh = true) ?: current.copy(source = src.copy(relativePath = targetPath))
+                if (!deferRefresh) refreshUnlocked()
+                val refreshed = getSnapshotUnlocked(forceRefresh = !deferRefresh)
+                runCatching { resolveTaskInSnapshot(refreshed, current.stableId ?: current.id) }.getOrNull()
+                    ?: current.copy(source = src.copy(relativePath = targetPath))
             }
         }
     }
 
-    suspend fun convertTask(taskId: String, dryRun: Boolean = false): TaskItem {
-        val snap = ensureNotQuarantined()
+    suspend fun convertTask(taskId: String, dryRun: Boolean = false): TaskItem = mutex.withLock {
+        convertTaskUnlocked(taskId, dryRun)
+    }
+
+    private suspend fun convertTaskUnlocked(taskId: String, dryRun: Boolean = false): TaskItem {
+        val snap = ensureNotQuarantinedUnlocked()
         val dialect = snap.dialect
-        val current = resolveTask(taskId, forceRefresh = false)
+        val current = resolveTaskInSnapshot(snap, taskId)
 
         return when (val src = current.source) {
             is TaskSource.InlineLine -> {
@@ -814,11 +897,17 @@ class VaultTaskService(
                     explicitId = current.stableId
                 )
                 if (dryRun) return current
-                val created = createTask(req)
-                deleteTask(current.id)
+                val created = createTaskUnlocked(req)
+                deleteTaskUnlocked(current.id)
                 created
             }
             is TaskSource.YamlFile -> {
+                if (current.bodyMarkdown.isNotBlank()) {
+                    throw TaskUtilException(
+                        ErrorCode.LOSSY_CONVERSION,
+                        "Cannot convert YamlNotes file to inline without losing markdown body"
+                    )
+                }
                 val multiLineProps = current.props.entries.filter { (_, v) -> v.toString().contains('\n') }.map { it.key }
                 if (multiLineProps.isNotEmpty()) {
                     throw TaskUtilException(
@@ -828,7 +917,7 @@ class VaultTaskService(
                 }
                 if (dryRun) return current
                 val targetFile = dialect.newTaskDefaults.inlineFile
-                val created = createTask(
+                val created = createTaskUnlocked(
                     NewTaskRequest(
                         title = current.title,
                         status = current.status,
@@ -841,6 +930,7 @@ class VaultTaskService(
                         startTime = current.startTime,
                         projects = current.effectiveProjects,
                         contexts = current.contexts,
+                        parent = current.parent,
                         dependsOn = current.dependsOn,
                         onCompletion = current.onCompletion,
                         durationMinutes = current.durationMinutes,
@@ -852,22 +942,23 @@ class VaultTaskService(
                         inlineFileRelativePath = targetFile
                     )
                 )
-                storage.delete(src.relativePath)
+                val trashPath = uniqueRelativePath(".trash/${src.relativePath.substringAfterLast('/')}")
+                storage.move(src.relativePath, trashPath)
                 invalidateFile(src.relativePath)
-                refresh()
+                refreshUnlocked()
                 created
             }
         }
     }
 
-    suspend fun outdentTask(taskId: String): TaskItem {
-        val snap = ensureNotQuarantined()
-        val current = resolveTask(taskId, forceRefresh = false)
-        val parentKey = current.parentId ?: current.parent ?: return current
+    suspend fun outdentTask(taskId: String): TaskItem = mutex.withLock {
+        val snap = ensureNotQuarantinedUnlocked()
+        val current = resolveTaskInSnapshot(snap, taskId)
+        val parentKey = current.parentId ?: current.parent ?: return@withLock current
         val ctx = TaskCorpusContext(snap.tasks, LocalDate.now(), snap.dialect)
         val parentTask = ctx.byAnyId[parentKey] ?: ctx.byAnyId[parentKey.lowercase()]
         val grandparent = parentTask?.parent
-        return updateTask(
+        updateTaskUnlocked(
             current.id,
             TaskMutation(
                 parent = grandparent,
@@ -884,6 +975,7 @@ class VaultTaskService(
         dryRun: Boolean = false,
         requireAcknowledgeTrue: Boolean = false,
         acknowledgeFlag: Boolean = false,
+        deferRefresh: Boolean = false,
         action: suspend (TaskItem) -> BulkOutcomeItem
     ): BulkOperationResult {
         val snap = getSnapshot(forceRefresh = true)
@@ -891,7 +983,10 @@ class VaultTaskService(
         val matchedIds = targets.map { it.stableId ?: it.id }
 
         if (dryRun) {
-            return BulkOperationResult(
+            if (deferRefresh) {
+            refresh()
+        }
+        return BulkOperationResult(
                 dry_run = true,
                 matched_count = targets.size,
                 matched_ids = matchedIds
@@ -943,6 +1038,9 @@ class VaultTaskService(
             }
             outcomes.add(outcome)
         }
+        if (deferRefresh) {
+            refresh()
+        }
         return BulkOperationResult(
             dry_run = false,
             matched_count = targets.size,
@@ -960,9 +1058,7 @@ class VaultTaskService(
             throw TaskUtilException(ErrorCode.USAGE_ERROR, "Pass either 'ids' or 'query'")
         }
         if (ids != null) {
-            return ids.mapNotNull { ref ->
-                snap.tasks.firstOrNull { it.stableId == ref || it.id == ref || it.id.startsWith(ref) || (it.stableId?.startsWith(ref) == true) }
-            }
+            return ids.map { ref -> resolveTaskInSnapshot(snap, ref) }
         }
         return QueryEvaluator.filter(snap.tasks, query!!, LocalDate.now(), snap.dialect)
     }
@@ -1053,37 +1149,37 @@ class VaultTaskService(
         return listOf(found)
     }
 
-    suspend fun setSpace(space: SpaceDefinition): SpaceDefinition {
-        ensureNotQuarantined()
+    suspend fun setSpace(space: SpaceDefinition): SpaceDefinition = mutex.withLock {
+        ensureNotQuarantinedUnlocked()
         val saved = configManager.saveSpace(space)
-        refresh()
-        return saved
+        refreshUnlocked()
+        saved
     }
 
-    suspend fun deleteSpace(idOrSlug: String): Boolean {
-        ensureNotQuarantined()
+    suspend fun deleteSpace(idOrSlug: String): Boolean = mutex.withLock {
+        ensureNotQuarantinedUnlocked()
         val ok = configManager.deleteSpace(idOrSlug)
         if (!ok) throw TaskUtilException(ErrorCode.NOT_FOUND, "Space not found: $idOrSlug")
-        refresh()
-        return true
+        refreshUnlocked()
+        true
     }
 
     suspend fun validateSpace(space: SpaceDefinition): List<SpaceValidationIssue> = SpaceValidator.validate(space)
 
     suspend fun listProperties(): List<CustomPropertyDef> = getSnapshot(forceRefresh = true).properties
 
-    suspend fun setProperty(prop: CustomPropertyDef): List<CustomPropertyDef> {
-        ensureNotQuarantined()
+    suspend fun setProperty(prop: CustomPropertyDef): List<CustomPropertyDef> = mutex.withLock {
+        ensureNotQuarantinedUnlocked()
         val current = configManager.loadState().properties.toMutableList()
         val idx = current.indexOfFirst { it.key == prop.key }
         if (idx >= 0) current[idx] = prop else current.add(prop)
         configManager.saveProperties(current)
-        refresh()
-        return current
+        refreshUnlocked()
+        current
     }
 
-    suspend fun moveProperty(key: String, beforeKey: String? = null, afterKey: String? = null): List<CustomPropertyDef> {
-        ensureNotQuarantined()
+    suspend fun moveProperty(key: String, beforeKey: String? = null, afterKey: String? = null): List<CustomPropertyDef> = mutex.withLock {
+        ensureNotQuarantinedUnlocked()
         val current = configManager.loadState().properties.toMutableList()
         val idx = current.indexOfFirst { it.key == key }
         if (idx < 0) throw TaskUtilException(ErrorCode.NOT_FOUND, "Property not found: $key")
@@ -1096,16 +1192,16 @@ class VaultTaskService(
         current.add(insertIdx.coerceIn(0, current.size), item)
         val reindexed = current.mapIndexed { i, p -> p.copy(order = i) }
         configManager.saveProperties(reindexed)
-        refresh()
-        return reindexed
+        refreshUnlocked()
+        reindexed
     }
 
-    suspend fun deleteProperty(key: String): List<CustomPropertyDef> {
-        ensureNotQuarantined()
+    suspend fun deleteProperty(key: String): List<CustomPropertyDef> = mutex.withLock {
+        ensureNotQuarantinedUnlocked()
         val current = configManager.loadState().properties.filterNot { it.key == key }
         configManager.saveProperties(current)
-        refresh()
-        return current
+        refreshUnlocked()
+        current
     }
 
     private suspend fun parseEntry(entry: VaultFileEntry, dialect: VaultDialect): CachedFileParse {
@@ -1185,6 +1281,41 @@ class VaultTaskService(
                 "New tasks cannot be saved to '$relativePath' because it is excluded from scanning or is a sync-conflict file."
             )
         }
+    }
+
+    private suspend fun uniqueRelativePath(targetPath: String): String {
+        val normalized = targetPath.replace('\\', '/').trimStart('/')
+        if (storage.readText(normalized) == null) return normalized
+        val dotIdx = normalized.lastIndexOf('.')
+        val slashIdx = normalized.lastIndexOf('/')
+        val (stem, ext) = if (dotIdx > slashIdx) {
+            normalized.substring(0, dotIdx) to normalized.substring(dotIdx)
+        } else {
+            normalized to ""
+        }
+        var counter = 2
+        while (true) {
+            val candidate = "$stem ($counter)$ext"
+            if (storage.readText(candidate) == null) return candidate
+            counter++
+        }
+    }
+
+    private fun insertUnderSectionHeading(destContent: String, lineToInsert: String, sectionHeader: String?): String {
+        if (sectionHeader.isNullOrBlank()) {
+            val base = destContent.trimEnd()
+            return if (base.isEmpty()) "$lineToInsert\n" else "$base\n$lineToInsert\n"
+        }
+        val targetHeading = sectionHeader.trim()
+        val newline = if (destContent.contains("\r\n")) "\r\n" else "\n"
+        val lines = destContent.replace("\r\n", "\n").split('\n').toMutableList()
+        val idx = lines.indexOfFirst { it.trim() == targetHeading }
+        if (idx >= 0) {
+            lines.add(idx + 1, lineToInsert)
+            return lines.joinToString(newline)
+        }
+        val base = destContent.trimEnd()
+        return if (base.isEmpty()) "$sectionHeader\n$lineToInsert\n" else "$base\n\n$sectionHeader\n$lineToInsert\n"
     }
 
     private fun invalidateFile(relativePath: String) {

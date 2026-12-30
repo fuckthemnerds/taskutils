@@ -155,7 +155,7 @@ data class VaultDialect(
     val requiredTags: List<String> = emptyList()
 ) {
     fun toDialectJsonObject(generatedAt: String = Instant.now().toString()): JsonObject = buildJsonObject {
-        put("app_version", "3.1.2")
+        put("app_version", VaultConfigManager.APP_VERSION)
         put("dialect_version", 1)
         put("generated_at", generatedAt)
         putJsonObject("archive") {

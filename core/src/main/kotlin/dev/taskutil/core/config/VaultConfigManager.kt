@@ -63,7 +63,7 @@ class VaultConfigManager(
         }
 
         if (settingsPath == null) {
-            val useLegacy = hasLegacyFolderHint == true
+            val useLegacy = hasLegacyFolderHint ?: detectLegacy()
             val settings = if (useLegacy) VaultSettingsCodec.legacySettings() else VaultSettings()
             val dialect = if (useLegacy) VaultDialect.legacyPreset() else VaultDialect.taskUtilDefaultPreset()
             val health = if (dialectQuarantinedReason != null) {
@@ -156,6 +156,7 @@ class VaultConfigManager(
     }
 
     suspend fun saveSpace(space: SpaceDefinition): SpaceDefinition {
+        validateSpaceSlug(space.slug)
         val updated = space.copy(modifiedAt = System.currentTimeMillis())
         storage.writeText("$SPACES_DIR/${updated.slug}.json", json.encodeToString(updated))
         val state = loadState()
@@ -168,6 +169,7 @@ class VaultConfigManager(
         val target = state.spaces.firstOrNull {
             it.id.equals(idOrSlug, ignoreCase = true) || it.slug.equals(idOrSlug, ignoreCase = true)
         } ?: return false
+        validateSpaceSlug(target.slug)
 
         val deletions = state.spaceDeletions.toMutableList()
         deletions.removeAll { it.id == target.id || it.slug == target.slug }
@@ -255,12 +257,21 @@ class VaultConfigManager(
         return runCatching { json.decodeFromString<List<CustomPropertyDef>>(raw) }.getOrDefault(emptyList())
     }
 
+    private fun validateSpaceSlug(slug: String) {
+        if (!VALID_SLUG_REGEX.matches(slug)) {
+            throw TaskUtilException(
+                ErrorCode.INVALID_VALUE,
+                "Invalid space slug '$slug': must match ${VALID_SLUG_REGEX.pattern}"
+            )
+        }
+    }
+
     private fun buildSpacesIndexJson(
         spaces: List<SpaceDefinition>,
         dialect: VaultDialect,
         generatedAt: String
     ): JsonObject = buildJsonObject {
-        put("app_version", "3.1.2")
+        put("app_version", APP_VERSION)
         put("generated_at", generatedAt)
         put("schema_version", 1)
         putJsonArray("spaces") {
@@ -296,7 +307,7 @@ class VaultConfigManager(
     private fun buildAgentsGuide(dialect: VaultDialect, spaces: List<SpaceDefinition>, nowIso: String): String {
         return """
             # Agents Guide — TaskUtil Vault
-            <!-- taskutil:generated-by app=TaskUtil version=3.1.2 schema=1 -->
+            <!-- taskutil:generated-by app=TaskUtil version=$APP_VERSION schema=1 -->
             <!-- taskutil:generated-at $nowIso -->
 
             - Dialect preset: `${dialect.presetName}`
@@ -308,6 +319,8 @@ class VaultConfigManager(
     }
 
     companion object {
+        const val APP_VERSION = "1.0.0"
+        private val VALID_SLUG_REGEX = Regex("^[a-z0-9][a-z0-9_-]*$")
         const val SETTINGS_DIR = "taskutil/Settings"
         const val SETTINGS_FILE = "$SETTINGS_DIR/settings.json"
         const val LEGACY_PRIOR_SETTINGS_FILE = "TaskForge/Settings/settings.json"

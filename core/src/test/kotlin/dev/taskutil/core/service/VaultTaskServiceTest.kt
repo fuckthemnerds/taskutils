@@ -1,6 +1,7 @@
 package dev.taskutil.core.service
 
 import dev.taskutil.core.config.SpaceEvaluator
+import dev.taskutil.core.model.ErrorCode
 import dev.taskutil.core.model.KanbanGroupBy
 import dev.taskutil.core.model.NewTaskRequest
 import dev.taskutil.core.model.TaskUtilException
@@ -84,9 +85,9 @@ class VaultTaskServiceTest {
 
         val studiaContent = Files.readString(tempDir.resolve("Studia.md"))
         assertTrue(studiaContent.contains("- [ ] Weekly review"))
-        assertTrue(studiaContent.contains("[due:: 2026-12-18]"))
+        assertTrue(studiaContent.contains("📅 2026-12-18"))
         assertTrue(studiaContent.contains("- [x] Weekly review"))
-        assertTrue(studiaContent.contains("[completion:: 2026-12-11]"))
+        assertTrue(studiaContent.contains("✅ 2026-12-11"))
         assertTrue(Files.exists(tempDir.resolve("taskutil/Birthday.md")))
 
         val kanban = service.buildKanban(KanbanGroupBy.PROJECT)
@@ -127,5 +128,61 @@ class VaultTaskServiceTest {
         assertTrue(projSummary.any { it.name.equals("Uniwersytet", ignoreCase = true) && it.openCount >= 1 })
         val sections = SpaceEvaluator.groupTasks(snap.tasks, "happensDate", LocalDate.of(2026, 12, 11))
         assertTrue(sections.isNotEmpty())
+    }
+
+    @Test
+    fun `protects body on convert, preserves same-path move, avoids overwrite, and guards bulk and block ops`() = runBlocking {
+        val storage = NioVaultStorageAdapter(tempDir)
+        val service = VaultTaskService(storage)
+
+        val withBody = service.createTask(
+            NewTaskRequest(title = "Body Task", description = "Important notes", projects = listOf("Work", "Q4"))
+        )
+        val lossy = kotlin.runCatching { service.convertTask(withBody.id) }.exceptionOrNull() as? TaskUtilException
+        assertNotNull(lossy)
+        assertEquals(ErrorCode.LOSSY_CONVERSION, lossy.code)
+
+        // Multi-project filtering
+        assertEquals(1, service.listTasks(TaskFilter(project = "Q4")).size)
+
+        // Same-path move preserves file
+        val movedSame = service.moveTask(withBody.id, "taskutil")
+        assertTrue(Files.exists(tempDir.resolve(movedSame.source.relativePath)))
+
+        // createNote refuses overwrite
+        service.noteService.createNote("Ideas", "First")
+        val dupNote = kotlin.runCatching { service.noteService.createNote("Ideas", "Second") }.exceptionOrNull() as? TaskUtilException
+        assertEquals(ErrorCode.ALREADY_EXISTS, dupNote?.code)
+
+        // moveTask section heading matches whole line
+        Files.writeString(tempDir.resolve("Targets.md"), "## Tasks Archive\n- [ ] Old\n\n## Tasks\n")
+        val inline = service.createTask(NewTaskRequest(title = "Move me", inlineFileRelativePath = "Inbox.md"))
+        service.moveTask(inline.id, "Targets.md", sectionHeader = "## Tasks")
+        val targetsText = Files.readString(tempDir.resolve("Targets.md"))
+        assertTrue(targetsText.contains("## Tasks Archive\n- [ ] Old"))
+        assertTrue(targetsText.contains("## Tasks\n- [ ] Move me"))
+
+        // patchNoteBlock rejects self-merge and task-block merge
+        val noteRead = service.noteService.readNote("Targets.md")
+        val headingBlk = noteRead.blocks.first()
+        val taskBlk = noteRead.blocks.first { it.kind == "task" }
+        val selfMerge = kotlin.runCatching {
+            service.noteService.patchNoteBlock("Targets.md", headingBlk.stable_id, "merge", secondId = headingBlk.stable_id, expectedDigest = noteRead.content_digest)
+        }.exceptionOrNull() as? TaskUtilException
+        assertEquals(ErrorCode.USAGE_ERROR, selfMerge?.code)
+        val taskMerge = kotlin.runCatching {
+            service.noteService.patchNoteBlock("Targets.md", headingBlk.stable_id, "merge", secondId = taskBlk.stable_id, expectedDigest = noteRead.content_digest)
+        }.exceptionOrNull() as? TaskUtilException
+        assertEquals(ErrorCode.TASK_BLOCK_PROTECTED, taskMerge?.code)
+
+        // Ambiguous bulk prefix fails with AMBIGUOUS_ID
+        service.createTask(NewTaskRequest(title = "Second task", explicitId = "dup-1"))
+        service.createTask(NewTaskRequest(title = "Third task", explicitId = "dup-2"))
+        val amb = kotlin.runCatching {
+            service.bulkExecute(ids = listOf("dup-"), query = null, dryRun = true) {
+                BulkOutcomeItem(it.id, true)
+            }
+        }.exceptionOrNull() as? TaskUtilException
+        assertEquals(ErrorCode.AMBIGUOUS_ID, amb?.code)
     }
 }

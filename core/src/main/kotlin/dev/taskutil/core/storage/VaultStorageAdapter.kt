@@ -16,6 +16,9 @@ interface VaultStorageAdapter {
     suspend fun writeText(relativePath: String, content: String)
     suspend fun delete(relativePath: String): Boolean
     suspend fun move(fromRelativePath: String, toRelativePath: String): Boolean {
+        val normFrom = fromRelativePath.replace('\\', '/').trim('/')
+        val normTo = toRelativePath.replace('\\', '/').trim('/')
+        if (normFrom == normTo) return readText(fromRelativePath) != null
         val content = readText(fromRelativePath) ?: return false
         writeText(toRelativePath, content)
         return delete(fromRelativePath)
@@ -37,10 +40,6 @@ interface VaultStorageAdapter {
             val fileName = path.replace('\\', '/').substringAfterLast('/')
             return fileName.contains(".sync-conflict-", ignoreCase = true) ||
                 fileName.contains("sync-conflict", ignoreCase = true)
-        }
-
-        fun isIgnoredRelativePath(relativePath: String): Boolean {
-            return isIgnoredForTaskScan(relativePath)
         }
 
         fun isIgnoredForTaskScan(

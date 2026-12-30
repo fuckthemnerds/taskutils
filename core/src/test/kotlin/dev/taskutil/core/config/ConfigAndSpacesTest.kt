@@ -1,6 +1,8 @@
 package dev.taskutil.core.config
 
+import dev.taskutil.core.model.ErrorCode
 import dev.taskutil.core.model.TaskStatus
+import dev.taskutil.core.model.TaskUtilException
 import dev.taskutil.core.storage.NioVaultStorageAdapter
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.io.TempDir
@@ -106,5 +108,14 @@ class ConfigAndSpacesTest {
         val decoded = VaultSettingsCodec.json.decodeFromString<SpaceDefinition>(todaySpaceJson)
         assertEquals(4292131657L, decoded.color)
         assertEquals(TaskStatus.DONE, TaskStatus.fromAny("TaskStatus.done"))
+    }
+
+    @Test
+    fun `rejects invalid space slug with path traversal`() = runBlocking {
+        val manager = VaultConfigManager(NioVaultStorageAdapter(tempDir))
+        val err = kotlin.runCatching {
+            manager.saveSpace(SpaceDefinition(id = "bad", slug = "../settings", name = "Bad"))
+        }.exceptionOrNull() as? TaskUtilException
+        assertEquals(ErrorCode.INVALID_VALUE, err?.code)
     }
 }

@@ -76,6 +76,9 @@ class VaultNoteService(
         }
 
         val existing = storage.readText(targetPath)
+        if (existing != null && !daily) {
+            throw TaskUtilException(ErrorCode.ALREADY_EXISTS, "Note already exists: $targetPath")
+        }
         val newContent = if (existing != null && daily) {
             val trimmed = existing.trimEnd()
             if (content.isBlank()) existing else if (trimmed.isEmpty()) "$content\n" else "$trimmed\n\n$content\n"
@@ -164,7 +167,7 @@ class VaultNoteService(
 
         val target = blocks[targetIdx]
         val normOp = op.lowercase()
-        if (target.kind == "task" && normOp in setOf("replace", "delete", "split")) {
+        if (target.kind == "task" && normOp in setOf("replace", "delete", "split", "merge", "indent", "outdent")) {
             throw TaskUtilException(
                 ErrorCode.TASK_BLOCK_PROTECTED,
                 "Operation '$normOp' is refused on task-kind block '${target.stable_id}'",
@@ -207,6 +210,16 @@ class VaultNoteService(
                 val sId = secondId ?: throw TaskUtilException(ErrorCode.USAGE_ERROR, "second_id required for merge")
                 val secondIdx = blocks.indexOfFirst { it.stable_id == sId }
                 if (secondIdx < 0) throw TaskUtilException(ErrorCode.BLOCK_GONE, "second_id '$sId' not found")
+                if (secondIdx == targetIdx) {
+                    throw TaskUtilException(ErrorCode.USAGE_ERROR, "Cannot merge block with itself")
+                }
+                if (blocks[secondIdx].kind == "task") {
+                    throw TaskUtilException(
+                        ErrorCode.TASK_BLOCK_PROTECTED,
+                        "Operation 'merge' is refused on task-kind block '${blocks[secondIdx].stable_id}'",
+                        hint = "Use update_task, complete_task, or delete_task instead"
+                    )
+                }
                 val secondLineIdx = lineMap[secondIdx]
                 bodyLines[targetLineIdx] = bodyLines[targetLineIdx] + " " + bodyLines[secondLineIdx].trimStart()
                 bodyLines.removeAt(secondLineIdx)
@@ -331,12 +344,23 @@ class VaultNoteService(
                 "confirm_title '$confirmTitle' does not match note '$baseTitle'"
             )
         }
-        val trashPath = ".trash/${relativePath.substringAfterLast('/')}"
+        val trashPath = uniqueTrashPath(relativePath.substringAfterLast('/'))
         if (!storage.move(relativePath, trashPath)) {
             throw TaskUtilException(ErrorCode.NOT_FOUND, "Note not found: $relativePath")
         }
         rewriteVaultReferences(baseTitle, "", unlinkOnly = true)
         return trashPath
+    }
+
+    private suspend fun uniqueTrashPath(fileName: String): String {
+        val base = fileName.removeSuffix(".md")
+        var candidate = ".trash/$fileName"
+        var counter = 2
+        while (storage.readText(candidate) != null) {
+            candidate = ".trash/$base ($counter).md"
+            counter++
+        }
+        return candidate
     }
 
     suspend fun listMeetingNotes(

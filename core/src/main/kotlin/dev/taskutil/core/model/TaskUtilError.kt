@@ -10,6 +10,7 @@ enum class ErrorCode(val wireCode: String, val cliExitCode: Int) {
     TASK_BLOCK_PROTECTED("task-block-protected", 64),
     INVALID_QUERY("invalid-query", 65),
     INVALID_VALUE("invalid-value", 65),
+    ALREADY_EXISTS("already-exists", 65),
     LOSSY_CONVERSION("lossy-conversion", 65),
     NOT_FOUND("not-found", 66),
     IO_ERROR("io-error", 74),

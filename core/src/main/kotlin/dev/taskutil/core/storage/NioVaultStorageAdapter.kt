@@ -85,6 +85,7 @@ class NioVaultStorageAdapter(
         val src = resolveSafe(fromRelativePath)
         if (!Files.exists(src)) return@withContext false
         val dest = resolveSafe(toRelativePath)
+        if (src == dest) return@withContext true
         dest.parent?.let { Files.createDirectories(it) }
         Files.move(src, dest, StandardCopyOption.REPLACE_EXISTING)
         true
