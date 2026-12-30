@@ -160,6 +160,7 @@
 }
 
 .taskutil-search {
+  flex: 1;
   min-width: 180px;
   padding: 4px 10px;
 }
@@ -191,13 +192,22 @@
   padding: 14px 18px 24px;
 }
 
-.taskutil-quick-add {
+.taskutil-toolbar {
   display: flex;
+  align-items: center;
+  flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 16px;
+  padding: 10px 18px;
+  border-bottom: 1px solid var(--background-modifier-border);
 }
 
-.taskutil-quick-input {
+.taskutil-quick-add-modal-row {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.taskutil-quick-add-modal-row input {
   flex: 1;
 }
 

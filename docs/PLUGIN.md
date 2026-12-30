@@ -40,9 +40,9 @@ Then enable **TaskUtil** in the editor's community plugins settings.
 | `taskutil-view` | `TaskUtilView` | Main workspace tab |
 | `taskutil-sidebar-view` | `TaskUtilSidebarView` | Sidebar launcher |
 
-The main view has three modes:
+The main view has a toolbar with search, sorting, and three view modes:
 
-- **List** – grouped task rows with quick add, search, and sorting.
+- **List** – grouped task rows with search and sorting.
   Smart views: `inbox`, `today` (split into Overdue/Today), `upcoming`,
   `all`, `completed`, plus project and tag views.
 - **Kanban** – columns: To Do (`open`, `ready`, `someday`), In Progress
@@ -61,7 +61,17 @@ Ribbon icon: `check-square` ("Open TaskUtil"). Status bar shows
 |---|---|
 | `open-taskutil` | Open TaskUtil |
 | `open-taskutil-tab` | Open TaskUtil in Main Tab |
+| `open-inbox` | Open Inbox |
+| `open-today` | Open Today |
+| `open-upcoming` | Open Upcoming |
+| `open-all` | Open All Tasks |
+| `open-completed` | Open Completed |
+| `new-task` | New Task |
 | `quick-add-task` | Quick Add Task |
+| `new-project` | New Project |
+| `search-tasks` | Search Tasks |
+| `convert-note-to-task` | Turn Current Note into a Task |
+| `count-tasks` | Count Tasks |
 
 ### Settings
 

@@ -2,6 +2,7 @@ const obsidian = require("obsidian");
 const {
   Plugin,
   ItemView,
+  FuzzySuggestModal,
   Menu,
   Modal,
   Notice,
@@ -1652,6 +1653,94 @@ class NewProjectModal extends Modal {
   }
 }
 
+class QuickAddTaskModal extends Modal {
+  constructor(app, store, defaults, onCreated) {
+    super(app);
+    this.store = store;
+    this.defaults = defaults || {};
+    this.onCreated = onCreated;
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: "Quick Add Task" });
+
+    const row = contentEl.createDiv({ cls: "taskutil-quick-add-modal-row" });
+    const input = row.createEl("input", {
+      type: "text",
+      placeholder: "e.g. Submit lab !high @tomorrow ^tomorrowT09:00 #uni [[Uniwersytet]]",
+    });
+
+    const submit = async () => {
+      const raw = input.value.trim();
+      if (!raw) return;
+      const parsed = parseQuickInput(raw);
+      if (!parsed.title) {
+        new Notice("Enter a task title.");
+        return;
+      }
+      if (this.defaults.project && parsed.projects.length === 0) {
+        parsed.projects.push(this.defaults.project);
+      }
+      if (this.defaults.due && !parsed.due) {
+        parsed.due = this.defaults.due;
+      }
+      await this.store.createTask(parsed);
+      new Notice(`Added "${parsed.title}"`);
+      this.close();
+      if (this.onCreated) this.onCreated();
+    };
+
+    input.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        submit();
+      }
+    });
+
+    const addBtn = row.createEl("button", { text: "Add", cls: "mod-cta" });
+    addBtn.addEventListener("click", submit);
+
+    setTimeout(() => input.focus(), 20);
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
+class TaskSearchModal extends FuzzySuggestModal {
+  constructor(app, store, onUpdated) {
+    super(app);
+    this.store = store;
+    this.onUpdated = onUpdated;
+    this.setPlaceholder("Search tasks by title, project, tag, due date...");
+  }
+
+  getItems() {
+    return this.store.tasks;
+  }
+
+  getItemText(task) {
+    return [
+      task.title,
+      task.due,
+      task.priority && task.priority !== "none" ? task.priority : "",
+      ...task.projects,
+      ...task.tags.map((tg) => `#${tg}`),
+    ]
+      .filter(Boolean)
+      .join(" · ");
+  }
+
+  onChooseItem(task) {
+    new TaskEditorModal(this.app, this.store, task, null, () => {
+      if (this.onUpdated) this.onUpdated();
+    }).open();
+  }
+}
+
 class TaskUtilSidebarView extends ItemView {
   constructor(leaf, plugin) {
     super(leaf);
@@ -1811,10 +1900,16 @@ class TaskUtilView extends ItemView {
 
     const main = shell.createDiv({ cls: "taskutil-main" });
     this.renderHeader(main);
+    this.renderToolbar(main);
 
     const body = main.createDiv({ cls: "taskutil-body" });
+    this.renderBody(body);
+  }
+
+  renderBody(body) {
+    if (!body) return;
+    body.empty();
     if (this.viewMode === "list") {
-      this.renderQuickAdd(body);
       this.renderListView(body);
     } else if (this.viewMode === "kanban") {
       this.renderKanbanView(body);
@@ -1924,7 +2019,21 @@ class TaskUtilView extends ItemView {
     left.createEl("h2", { text: this.getActiveTitle(), cls: "taskutil-title" });
 
     const controls = header.createDiv({ cls: "taskutil-header-controls" });
-    const search = controls.createEl("input", {
+    const refreshBtn = controls.createEl("button", {
+      cls: "taskutil-icon-btn",
+      attr: { title: "Refresh vault tasks" },
+    });
+    setIcon(refreshBtn, "refresh-cw");
+    refreshBtn.addEventListener("click", () => {
+      this.plugin.store.reload();
+      this.render();
+    });
+  }
+
+  renderToolbar(main) {
+    const toolbar = main.createDiv({ cls: "taskutil-toolbar" });
+
+    const search = toolbar.createEl("input", {
       type: "search",
       placeholder: "Search tasks...",
       cls: "taskutil-search",
@@ -1932,21 +2041,25 @@ class TaskUtilView extends ItemView {
     });
     search.addEventListener("input", (e) => {
       this.searchQuery = e.target.value;
-      const body = main.querySelector(".taskutil-body");
-      if (body) {
-        body.empty();
-        if (this.viewMode === "list") {
-          this.renderQuickAdd(body);
-          this.renderListView(body);
-        } else if (this.viewMode === "kanban") {
-          this.renderKanbanView(body);
-        } else {
-          this.renderCalendarView(body);
-        }
-      }
+      this.renderBody(main.querySelector(".taskutil-body"));
     });
 
-    const modes = controls.createDiv({ cls: "taskutil-mode-switch" });
+    const sortSel = toolbar.createEl("select", { cls: "taskutil-sort" });
+    for (const s of [
+      { id: "due", label: "Sort: Due" },
+      { id: "priority", label: "Sort: Priority" },
+      { id: "title", label: "Sort: Title" },
+      { id: "modified", label: "Sort: Recent" },
+    ]) {
+      const opt = sortSel.createEl("option", { value: s.id, text: s.label });
+      if (this.sortBy === s.id) opt.selected = true;
+    }
+    sortSel.addEventListener("change", (e) => {
+      this.sortBy = e.target.value;
+      this.renderBody(main.querySelector(".taskutil-body"));
+    });
+
+    const modes = toolbar.createDiv({ cls: "taskutil-mode-switch" });
     for (const mode of [
       { id: "list", label: "List" },
       { id: "kanban", label: "Kanban" },
@@ -1961,69 +2074,6 @@ class TaskUtilView extends ItemView {
         this.render();
       });
     }
-
-    const sortSel = controls.createEl("select", { cls: "taskutil-sort" });
-    for (const s of [
-      { id: "due", label: "Sort: Due" },
-      { id: "priority", label: "Sort: Priority" },
-      { id: "title", label: "Sort: Title" },
-      { id: "modified", label: "Sort: Recent" },
-    ]) {
-      const opt = sortSel.createEl("option", { value: s.id, text: s.label });
-      if (this.sortBy === s.id) opt.selected = true;
-    }
-    sortSel.addEventListener("change", (e) => {
-      this.sortBy = e.target.value;
-      this.render();
-    });
-
-    const refreshBtn = controls.createEl("button", {
-      cls: "taskutil-icon-btn",
-      attr: { title: "Refresh vault tasks" },
-    });
-    setIcon(refreshBtn, "refresh-cw");
-    refreshBtn.addEventListener("click", () => {
-      this.plugin.store.reload();
-      this.render();
-    });
-  }
-
-  renderQuickAdd(body) {
-    const bar = body.createDiv({ cls: "taskutil-quick-add" });
-    const input = bar.createEl("input", {
-      type: "text",
-      placeholder: "Quick add: e.g. Submit lab !high @tomorrow ^tomorrowT09:00 #uni [[Uniwersytet]]",
-      cls: "taskutil-quick-input",
-    });
-
-    const submitQuick = async () => {
-      const raw = input.value.trim();
-      if (!raw) return;
-      const parsed = parseQuickInput(raw);
-      if (!parsed.title) {
-        new Notice("Enter a task title.");
-        return;
-      }
-      if (this.activeSpace.startsWith("project:") && parsed.projects.length === 0) {
-        parsed.projects.push(this.activeSpace.slice("project:".length));
-      } else if (this.activeSpace === "today" && !parsed.due) {
-        parsed.due = formatLocalDate(new Date());
-      }
-      await this.plugin.store.createTask(parsed);
-      input.value = "";
-      new Notice(`Added "${parsed.title}"`);
-      this.render();
-    };
-
-    input.addEventListener("keydown", (e) => {
-      if (e.key === "Enter") {
-        e.preventDefault();
-        submitQuick();
-      }
-    });
-
-    const addBtn = bar.createEl("button", { text: "Add", cls: "mod-cta" });
-    addBtn.addEventListener("click", submitQuick);
   }
 
   renderListView(body) {
@@ -2411,11 +2461,112 @@ class TaskUtilPlugin extends Plugin {
     });
 
     this.addCommand({
+      id: "open-inbox",
+      name: "Open Inbox",
+      callback: () => this.openMainView("inbox"),
+    });
+
+    this.addCommand({
+      id: "open-today",
+      name: "Open Today",
+      callback: () => this.openMainView("today"),
+    });
+
+    this.addCommand({
+      id: "open-upcoming",
+      name: "Open Upcoming",
+      callback: () => this.openMainView("upcoming"),
+    });
+
+    this.addCommand({
+      id: "open-all",
+      name: "Open All Tasks",
+      callback: () => this.openMainView("all"),
+    });
+
+    this.addCommand({
+      id: "open-completed",
+      name: "Open Completed",
+      callback: () => this.openMainView("completed"),
+    });
+
+    this.addCommand({
+      id: "new-task",
+      name: "New Task",
+      callback: () => {
+        this.store.reload();
+        new TaskEditorModal(this.app, this.store, null, this.getNewTaskDefaults(), () => this.refreshOpenViews()).open();
+      },
+    });
+
+    this.addCommand({
       id: "quick-add-task",
       name: "Quick Add Task",
       callback: () => {
         this.store.reload();
-        new TaskEditorModal(this.app, this.store, null, null, () => this.refreshOpenViews()).open();
+        new QuickAddTaskModal(this.app, this.store, this.getNewTaskDefaults(), () => this.refreshOpenViews()).open();
+      },
+    });
+
+    this.addCommand({
+      id: "new-project",
+      name: "New Project",
+      callback: () => {
+        new NewProjectModal(this.app, this.store, () => this.refreshOpenViews()).open();
+      },
+    });
+
+    this.addCommand({
+      id: "search-tasks",
+      name: "Search Tasks",
+      callback: () => {
+        this.store.reload();
+        new TaskSearchModal(this.app, this.store, () => this.refreshOpenViews()).open();
+      },
+    });
+
+    this.addCommand({
+      id: "convert-note-to-task",
+      name: "Turn Current Note into a Task",
+      checkCallback: (checking) => {
+        const file = this.app.workspace.getActiveFile();
+        if (!file || file.extension !== "md") return false;
+        if (this.store.tasks.some((t) => t.path === file.path)) return false;
+        if (!checking) {
+          (async () => {
+            const now = formatLocalDateTime(new Date());
+            await this.app.fileManager.processFrontMatter(file, (fm) => {
+              if (!fm.id) fm.id = generateTaskId();
+              if (!fm.title) fm.title = file.basename;
+              if (!fm.status) fm.status = "open";
+              if (!fm.dateCreated) fm.dateCreated = now;
+              fm.dateModified = now;
+            });
+            this.store.reload();
+            this.refreshOpenViews();
+            new Notice(`Converted "${file.basename}" into a task`);
+          })();
+        }
+        return true;
+      },
+    });
+
+    this.addCommand({
+      id: "count-tasks",
+      name: "Count Tasks",
+      callback: () => {
+        this.store.reload();
+        const counts = this.store.getSpaceCounts();
+        const todayStr = formatLocalDate(new Date());
+        const overdue = this.store.tasks.filter((t) => {
+          if (isClosedStatus(t.status)) return false;
+          const d = t.dueDate || t.scheduledDate;
+          return d && d < todayStr;
+        }).length;
+        new Notice(
+          `Tasks: ${counts.all} open · ${counts.today} today (${overdue} overdue) · ${counts.completed} completed`,
+          6000
+        );
       },
     });
 
@@ -2476,6 +2627,17 @@ class TaskUtilPlugin extends Plugin {
     if (this.activeSpace) return this.activeSpace;
     const counts = this.store.getSpaceCounts();
     return counts.today > 0 ? "today" : "all";
+  }
+
+  getNewTaskDefaults() {
+    const space = this.getEffectiveActiveSpace();
+    const defaults = {};
+    if (space.startsWith("project:")) {
+      defaults.project = space.slice("project:".length);
+    } else if (space === "today") {
+      defaults.due = formatLocalDate(new Date());
+    }
+    return defaults;
   }
 
   async detachMisplacedMainViews() {
