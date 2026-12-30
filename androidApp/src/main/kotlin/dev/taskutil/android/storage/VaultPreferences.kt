@@ -25,6 +25,7 @@ data class AppPreferencesState(
     val dailyBriefingEnabled: Boolean = true,
     val dailyBriefingHour: Int = 8,
     val dailyBriefingMinute: Int = 0,
+    val lastDailyBriefingDate: String? = null,
     val calendarSyncEnabled: Boolean = false,
     val selectedCalendarId: Long? = null,
     val selectedCalendarName: String? = null,
@@ -44,6 +45,7 @@ class VaultPreferences(private val context: Context) {
         val DAILY_BRIEFING_ENABLED = booleanPreferencesKey("daily_briefing_enabled")
         val DAILY_BRIEFING_HOUR = intPreferencesKey("daily_briefing_hour")
         val DAILY_BRIEFING_MINUTE = intPreferencesKey("daily_briefing_minute")
+        val LAST_DAILY_BRIEFING_DATE = stringPreferencesKey("last_daily_briefing_date")
         val GCAL_SYNC_ENABLED = booleanPreferencesKey("google_calendar_sync_enabled")
         val SELECTED_GCAL_ID = longPreferencesKey("selected_gcal_id")
         val SELECTED_GCAL_NAME = stringPreferencesKey("selected_gcal_name")
@@ -63,6 +65,7 @@ class VaultPreferences(private val context: Context) {
             dailyBriefingEnabled = prefs[Keys.DAILY_BRIEFING_ENABLED] ?: true,
             dailyBriefingHour = prefs[Keys.DAILY_BRIEFING_HOUR] ?: 8,
             dailyBriefingMinute = prefs[Keys.DAILY_BRIEFING_MINUTE] ?: 0,
+            lastDailyBriefingDate = prefs[Keys.LAST_DAILY_BRIEFING_DATE],
             calendarSyncEnabled = prefs[Keys.GCAL_SYNC_ENABLED] ?: false,
             selectedCalendarId = prefs[Keys.SELECTED_GCAL_ID],
             selectedCalendarName = prefs[Keys.SELECTED_GCAL_NAME],
@@ -120,6 +123,12 @@ class VaultPreferences(private val context: Context) {
             prefs[Keys.DAILY_BRIEFING_ENABLED] = enabled
             prefs[Keys.DAILY_BRIEFING_HOUR] = hour
             prefs[Keys.DAILY_BRIEFING_MINUTE] = minute
+        }
+    }
+
+    suspend fun setLastDailyBriefingDate(date: String) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.LAST_DAILY_BRIEFING_DATE] = date
         }
     }
 

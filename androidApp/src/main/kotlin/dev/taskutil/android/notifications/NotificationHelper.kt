@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -19,6 +20,7 @@ object NotificationHelper {
     const val CHANNEL_BRIEFING = "daily_briefing"
 
     const val ACTION_REMIND = "dev.taskutil.android.ACTION_TASK_REMINDER"
+    const val ACTION_DAILY_BRIEFING = "dev.taskutil.android.ACTION_DAILY_BRIEFING"
     const val ACTION_COMPLETE = "dev.taskutil.android.ACTION_COMPLETE_TASK"
     const val ACTION_SNOOZE = "dev.taskutil.android.ACTION_SNOOZE_TASK"
     const val EXTRA_TASK_ID = "extra_task_id"
@@ -74,6 +76,9 @@ object NotificationHelper {
         val notifId = taskId.hashCode()
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            if (taskId != ReminderScheduler.TEST_REMINDER_TASK_ID) {
+                data = Uri.parse("taskutil://task/${Uri.encode(taskId)}")
+            }
         }
         val openPending = PendingIntent.getActivity(
             context,
@@ -148,14 +153,16 @@ object NotificationHelper {
     fun showDailyBriefing(
         context: Context,
         todayCount: Int,
-        overdueCount: Int
+        overdueCount: Int,
+        allowEmpty: Boolean = false
     ) {
         if (!hasNotificationPermission(context)) return
-        if (todayCount == 0 && overdueCount == 0) return
+        if (!allowEmpty && todayCount == 0 && overdueCount == 0) return
         ensureChannels(context)
 
         val openIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            data = Uri.parse("taskutil://today")
         }
         val openPending = PendingIntent.getActivity(
             context,
@@ -164,9 +171,13 @@ object NotificationHelper {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
-        val body = buildString {
-            append("$todayCount due/scheduled today")
-            if (overdueCount > 0) append(" • $overdueCount overdue")
+        val body = if (todayCount == 0 && overdueCount == 0) {
+            "No tasks due or overdue today"
+        } else {
+            buildString {
+                append("$todayCount due/scheduled today")
+                if (overdueCount > 0) append(" • $overdueCount overdue")
+            }
         }
 
         val notification = NotificationCompat.Builder(context, CHANNEL_BRIEFING)

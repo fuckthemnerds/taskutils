@@ -61,6 +61,7 @@ fun SettingsScreen(
     onUpdateNotifications: (Boolean) -> Unit,
     onUpdateDailyBriefing: (Boolean) -> Unit,
     onSendTestReminder: () -> Unit = {},
+    onSendTestDailyBriefing: () -> Unit = {},
     onRefreshCalendars: () -> Unit,
     onConfigureCalendarSync: (Boolean, Long?, String?, Boolean) -> Unit,
     onSyncCalendarNow: () -> Unit
@@ -573,6 +574,16 @@ fun SettingsScreen(
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text("Send Test Reminder (5s)")
+                }
+
+                OutlinedButton(
+                    onClick = onSendTestDailyBriefing,
+                    shape = RectangleShape,
+                    colors = uiOutlinedButtonColors(),
+                    border = uiOutlinedButtonBorder(),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Send Test Daily Briefing")
                 }
             }
         }

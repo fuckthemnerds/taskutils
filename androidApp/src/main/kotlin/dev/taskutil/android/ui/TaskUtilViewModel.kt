@@ -273,6 +273,13 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
             lastRefreshCompletedMillis = System.currentTimeMillis()
             ReminderScheduler.ensurePeriodicSync(getApplication())
             ReminderScheduler.scheduleAll(getApplication(), snapshot.tasks, prefState.notificationsEnabled)
+            ReminderScheduler.scheduleDailyBriefing(
+                context = getApplication(),
+                enabled = prefState.dailyBriefingEnabled,
+                notificationsEnabled = prefState.notificationsEnabled,
+                hour = prefState.dailyBriefingHour,
+                minute = prefState.dailyBriefingMinute
+            )
             TaskUtilWidgetProvider.refreshAllWidgets(getApplication())
             applySnapshotToState(snapshot)
 
@@ -867,6 +874,14 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
         viewModelScope.launch {
             prefs.setNotificationsEnabled(enabled)
             ReminderScheduler.scheduleAll(getApplication(), _uiState.value.allTasks, enabled)
+            val currentPrefs = _uiState.value.preferences
+            ReminderScheduler.scheduleDailyBriefing(
+                context = getApplication(),
+                enabled = currentPrefs.dailyBriefingEnabled,
+                notificationsEnabled = enabled,
+                hour = currentPrefs.dailyBriefingHour,
+                minute = currentPrefs.dailyBriefingMinute
+            )
         }
     }
 
@@ -877,10 +892,18 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun rescheduleReminders() {
+        val currentPrefs = _uiState.value.preferences
         ReminderScheduler.scheduleAll(
             getApplication(),
             _uiState.value.allTasks,
-            _uiState.value.preferences.notificationsEnabled
+            currentPrefs.notificationsEnabled
+        )
+        ReminderScheduler.scheduleDailyBriefing(
+            context = getApplication(),
+            enabled = currentPrefs.dailyBriefingEnabled,
+            notificationsEnabled = currentPrefs.notificationsEnabled,
+            hour = currentPrefs.dailyBriefingHour,
+            minute = currentPrefs.dailyBriefingMinute
         )
     }
 
@@ -902,6 +925,29 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
     fun updateDailyBriefing(enabled: Boolean) {
         viewModelScope.launch {
             prefs.setDailyBriefing(enabled)
+            val currentPrefs = _uiState.value.preferences
+            ReminderScheduler.scheduleDailyBriefing(
+                context = getApplication(),
+                enabled = enabled,
+                notificationsEnabled = currentPrefs.notificationsEnabled,
+                hour = currentPrefs.dailyBriefingHour,
+                minute = currentPrefs.dailyBriefingMinute
+            )
+        }
+    }
+
+    fun sendTestDailyBriefing() {
+        val app = getApplication<Application>()
+        if (!NotificationHelper.hasNotificationPermission(app)) {
+            _uiState.update { it.copy(errorMessage = "Grant Android notification permission first") }
+            return
+        }
+        val tasks = _uiState.value.allTasks
+        val todayCount = TaskQueryEngine.filterAndSort(tasks, TaskFilter(smartView = SmartView.TODAY)).size
+        val overdueCount = TaskQueryEngine.filterAndSort(tasks, TaskFilter(smartView = SmartView.OVERDUE)).size
+        NotificationHelper.showDailyBriefing(app, todayCount, overdueCount, allowEmpty = true)
+        _uiState.update {
+            it.copy(infoMessage = "Daily briefing sent ($todayCount today, $overdueCount overdue)")
         }
     }
 

@@ -11,7 +11,8 @@ import dev.taskutil.core.model.SmartView
 import dev.taskutil.core.model.TaskFilter
 import dev.taskutil.core.service.TaskQueryEngine
 import dev.taskutil.core.service.VaultTaskService
-import java.time.LocalTime
+import java.time.LocalDate
+import java.time.LocalDateTime
 
 class VaultSyncWorker(
     appContext: Context,
@@ -19,7 +20,8 @@ class VaultSyncWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        val prefs = VaultPreferences(applicationContext).getSnapshot()
+        val prefsStore = VaultPreferences(applicationContext)
+        val prefs = prefsStore.getSnapshot()
         val storage = AndroidVaultStorageFactory.create(applicationContext, prefs) ?: return Result.success()
 
         val service = VaultTaskService(storage)
@@ -42,14 +44,28 @@ class VaultSyncWorker(
         }
 
         ReminderScheduler.scheduleAll(applicationContext, snapshot.tasks, prefs.notificationsEnabled)
+        ReminderScheduler.scheduleDailyBriefing(
+            context = applicationContext,
+            enabled = prefs.dailyBriefingEnabled,
+            notificationsEnabled = prefs.notificationsEnabled,
+            hour = prefs.dailyBriefingHour,
+            minute = prefs.dailyBriefingMinute
+        )
         TaskUtilWidgetProvider.refreshAllWidgets(applicationContext)
 
         if (prefs.notificationsEnabled && prefs.dailyBriefingEnabled) {
-            val now = LocalTime.now()
-            if (now.hour == prefs.dailyBriefingHour && now.minute < 35) {
+            val now = LocalDateTime.now()
+            if (ReminderScheduler.shouldSendFallbackBriefing(
+                    now = now,
+                    hour = prefs.dailyBriefingHour,
+                    minute = prefs.dailyBriefingMinute,
+                    lastSentDate = prefs.lastDailyBriefingDate
+                )
+            ) {
                 val todayCount = TaskQueryEngine.filterAndSort(snapshot.tasks, TaskFilter(smartView = SmartView.TODAY)).size
                 val overdueCount = TaskQueryEngine.filterAndSort(snapshot.tasks, TaskFilter(smartView = SmartView.OVERDUE)).size
                 NotificationHelper.showDailyBriefing(applicationContext, todayCount, overdueCount)
+                prefsStore.setLastDailyBriefingDate(LocalDate.now().toString())
             }
         }
 

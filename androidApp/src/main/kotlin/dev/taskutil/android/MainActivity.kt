@@ -297,6 +297,7 @@ fun TaskUtilApp(viewModel: TaskUtilViewModel) {
                     onUpdateNotifications = viewModel::updateNotifications,
                     onUpdateDailyBriefing = viewModel::updateDailyBriefing,
                     onSendTestReminder = viewModel::sendTestReminder,
+                    onSendTestDailyBriefing = viewModel::sendTestDailyBriefing,
                     onRefreshCalendars = viewModel::refreshAvailableCalendars,
                     onConfigureCalendarSync = viewModel::configureCalendarSync,
                     onSyncCalendarNow = viewModel::syncCalendarNow

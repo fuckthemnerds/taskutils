@@ -30,6 +30,13 @@ class BootCompletedReceiver : BroadcastReceiver() {
                 val snapshot = runCatching { service.refresh() }.getOrNull() ?: return@launch
 
                 ReminderScheduler.scheduleAll(context, snapshot.tasks, prefs.notificationsEnabled)
+                ReminderScheduler.scheduleDailyBriefing(
+                    context = context,
+                    enabled = prefs.dailyBriefingEnabled,
+                    notificationsEnabled = prefs.notificationsEnabled,
+                    hour = prefs.dailyBriefingHour,
+                    minute = prefs.dailyBriefingMinute
+                )
                 ReminderScheduler.ensurePeriodicSync(context)
                 TaskUtilWidgetProvider.refreshAllWidgets(context)
 
