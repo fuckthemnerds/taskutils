@@ -513,6 +513,20 @@ class TaskStore {
     );
   }
 
+  findParentTask(task) {
+    if (!task?.parent) return null;
+    const target = task.parent.trim().toLowerCase();
+    if (!target) return null;
+    return (
+      this.tasks.find(
+        (t) =>
+          t.path !== task.path &&
+          ((t.title && t.title.trim().toLowerCase() === target) ||
+            (t.file?.basename && t.file.basename.trim().toLowerCase() === target))
+      ) || null
+    );
+  }
+
   getAllTags() {
     const map = new Map();
     for (const t of this.tasks) {
@@ -1950,6 +1964,7 @@ class TaskUtilView extends ItemView {
       if (q) {
         const haystack = [
           t.title,
+          t.parent,
           ...t.projects,
           ...t.tags,
           t.status,
@@ -2231,8 +2246,52 @@ class TaskUtilView extends ItemView {
       cls: `taskutil-group-header ${isOverdueGroup ? "is-overdue" : ""}`,
     });
     const list = section.createDiv({ cls: "taskutil-list" });
+
+    const byKey = new Map();
+    for (const t of tasks) {
+      for (const key of [t.title, t.file?.basename]) {
+        const norm = key ? String(key).trim().toLowerCase() : "";
+        if (norm && !byKey.has(norm)) byKey.set(norm, t);
+      }
+    }
+
+    const childrenByParentPath = new Map();
+    const attachedPaths = new Set();
+    for (const t of tasks) {
+      if (!t.parent) continue;
+      const parent = byKey.get(t.parent.trim().toLowerCase());
+      if (parent && parent.path !== t.path) {
+        if (!childrenByParentPath.has(parent.path)) {
+          childrenByParentPath.set(parent.path, []);
+        }
+        childrenByParentPath.get(parent.path).push(t);
+        attachedPaths.add(t.path);
+      }
+    }
+
+    const rendered = new Set();
     for (const task of tasks) {
-      this.renderTaskRow(list, task);
+      if (attachedPaths.has(task.path)) continue;
+      this.renderTaskWithSubtasks(list, task, childrenByParentPath, rendered);
+    }
+    // Render any remaining tasks (e.g. from a parent cycle) so none are dropped.
+    for (const task of tasks) {
+      if (!rendered.has(task.path)) {
+        this.renderTaskWithSubtasks(list, task, childrenByParentPath, rendered);
+      }
+    }
+  }
+
+  renderTaskWithSubtasks(list, task, childrenByParentPath, rendered) {
+    if (rendered.has(task.path)) return;
+    rendered.add(task.path);
+    this.renderTaskRow(list, task);
+    const children = childrenByParentPath.get(task.path);
+    if (children && children.length > 0) {
+      const subList = list.createDiv({ cls: "taskutil-subtask-list" });
+      for (const child of children) {
+        this.renderTaskWithSubtasks(subList, child, childrenByParentPath, rendered);
+      }
     }
   }
 
@@ -2240,7 +2299,7 @@ class TaskUtilView extends ItemView {
     const todayStr = formatLocalDate(new Date());
     const closed = isClosedStatus(task.status);
     const row = list.createDiv({
-      cls: `taskutil-row ${closed ? "is-done" : ""}`,
+      cls: `taskutil-row ${closed ? "is-done" : ""} ${task.parent ? "is-subtask" : ""}`,
     });
 
     const checkBtn = row.createEl("button", {
@@ -2278,6 +2337,22 @@ class TaskUtilView extends ItemView {
     }
     if (task.reminder) {
       meta.createSpan({ text: `⏰ ${task.reminder}`, cls: "taskutil-pill" });
+    }
+    if (task.parent) {
+      const parentTask = this.plugin.store.findParentTask(task);
+      const pill = meta.createSpan({
+        cls: `taskutil-pill taskutil-parent-pill ${parentTask ? "is-clickable" : ""}`,
+        attr: { title: `Parent: ${parentTask ? parentTask.title : task.parent}` },
+      });
+      const pic = pill.createSpan({ cls: "taskutil-parent-pill-icon" });
+      setIcon(pic, "corner-down-right");
+      pill.createSpan({ text: parentTask ? parentTask.title : task.parent });
+      if (parentTask) {
+        pill.addEventListener("click", (e) => {
+          e.stopPropagation();
+          new TaskEditorModal(this.app, this.plugin.store, parentTask, null, () => this.render()).open();
+        });
+      }
     }
     for (const proj of task.projects) {
       const pill = meta.createSpan({ cls: "taskutil-pill taskutil-proj-pill" });
@@ -2354,6 +2429,22 @@ class TaskUtilView extends ItemView {
         });
         card.createDiv({ text: task.title, cls: "taskutil-card-title" });
         const cardMeta = card.createDiv({ cls: "taskutil-row-meta" });
+        if (task.parent) {
+          const parentTask = this.plugin.store.findParentTask(task);
+          const pill = cardMeta.createSpan({
+            cls: `taskutil-pill taskutil-parent-pill ${parentTask ? "is-clickable" : ""}`,
+            attr: { title: `Parent: ${parentTask ? parentTask.title : task.parent}` },
+          });
+          const pic = pill.createSpan({ cls: "taskutil-parent-pill-icon" });
+          setIcon(pic, "corner-down-right");
+          pill.createSpan({ text: parentTask ? parentTask.title : task.parent });
+          if (parentTask) {
+            pill.addEventListener("click", (e) => {
+              e.stopPropagation();
+              new TaskEditorModal(this.app, this.plugin.store, parentTask, null, () => this.render()).open();
+            });
+          }
+        }
         if (task.dueDate) cardMeta.createSpan({ text: task.dueDate, cls: "taskutil-pill" });
         if (task.projects[0]) {
           cardMeta.createSpan({ text: task.projects[0], cls: "taskutil-pill" });

@@ -234,6 +234,19 @@
   gap: 4px;
 }
 
+.taskutil-subtask-list {
+  margin-left: 22px;
+  padding-left: 10px;
+  border-left: 2px solid var(--background-modifier-border);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.taskutil-subtask-list .taskutil-row {
+  padding: 6px 8px;
+}
+
 .taskutil-row {
   display: flex;
   align-items: flex-start;
@@ -329,6 +342,26 @@
 .taskutil-pill.is-today {
   color: var(--interactive-accent);
   border-color: var(--interactive-accent);
+}
+
+.taskutil-parent-pill-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.taskutil-parent-pill-icon svg {
+  width: 11px;
+  height: 11px;
+}
+
+.taskutil-parent-pill.is-clickable {
+  cursor: pointer;
+}
+
+.taskutil-parent-pill.is-clickable:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
 }
 
 .taskutil-row-actions {
