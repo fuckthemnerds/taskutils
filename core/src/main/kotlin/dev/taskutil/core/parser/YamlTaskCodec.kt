@@ -337,53 +337,9 @@ object YamlTaskCodec {
             }
         }
 
-        if (mutation.clearDueDate) {
-            doc.removeKey(fn.due)
-        } else if (mutation.dueDate != null || mutation.dueTime != null || mutation.clearDueTime) {
-            val (existingDate, existingTime) = splitDateAndTime(doc.getScalar(fn.due))
-            val targetDate = mutation.dueDate ?: existingDate
-            val targetTime = when {
-                mutation.clearDueTime -> null
-                mutation.dueTime != null -> mutation.dueTime
-                else -> existingTime
-            }
-            if (targetDate != null) {
-                val formatted = if (!targetTime.isNullOrBlank()) "${targetDate}T$targetTime" else targetDate
-                doc.setScalar(fn.due, formatted)
-            }
-        }
-
-        if (mutation.clearScheduledDate) {
-            doc.removeKey(fn.scheduled)
-        } else if (mutation.scheduledDate != null || mutation.scheduledTime != null || mutation.clearScheduledTime) {
-            val (existingDate, existingTime) = splitDateAndTime(doc.getScalar(fn.scheduled))
-            val targetDate = mutation.scheduledDate ?: existingDate
-            val targetTime = when {
-                mutation.clearScheduledTime -> null
-                mutation.scheduledTime != null -> mutation.scheduledTime
-                else -> existingTime
-            }
-            if (targetDate != null) {
-                val formatted = if (!targetTime.isNullOrBlank()) "${targetDate}T$targetTime" else targetDate
-                doc.setScalar(fn.scheduled, formatted)
-            }
-        }
-
-        if (mutation.clearStartDate) {
-            doc.removeKey(fn.start)
-        } else if (mutation.startDate != null || mutation.startTime != null || mutation.clearStartTime) {
-            val (existingDate, existingTime) = splitDateAndTime(doc.getScalar(fn.start))
-            val targetDate = mutation.startDate ?: existingDate
-            val targetTime = when {
-                mutation.clearStartTime -> null
-                mutation.startTime != null -> mutation.startTime
-                else -> existingTime
-            }
-            if (targetDate != null) {
-                val formatted = if (!targetTime.isNullOrBlank()) "${targetDate}T$targetTime" else targetDate
-                doc.setScalar(fn.start, formatted)
-            }
-        }
+        applyDateTimeField(doc, fn.due, mutation.clearDueDate, mutation.dueDate, mutation.clearDueTime, mutation.dueTime)
+        applyDateTimeField(doc, fn.scheduled, mutation.clearScheduledDate, mutation.scheduledDate, mutation.clearScheduledTime, mutation.scheduledTime)
+        applyDateTimeField(doc, fn.start, mutation.clearStartDate, mutation.startDate, mutation.clearStartTime, mutation.startTime)
 
         mutation.priority?.let { prio ->
             if (prio == TaskPriority.NONE) {
@@ -558,6 +514,30 @@ object YamlTaskCodec {
     fun formatWikilink(name: String): String {
         val unwrapped = unwrapWikilink(name) ?: name.trim()
         return "\"[[$unwrapped]]\""
+    }
+
+    private fun applyDateTimeField(
+        doc: FrontmatterDocument,
+        key: String,
+        clearDate: Boolean,
+        newDate: String?,
+        clearTime: Boolean,
+        newTime: String?
+    ) {
+        if (clearDate) {
+            doc.removeKey(key)
+            return
+        }
+        if (newDate == null && newTime == null && !clearTime) return
+        val (existingDate, existingTime) = splitDateAndTime(doc.getScalar(key))
+        val targetDate = newDate ?: existingDate ?: return
+        val targetTime = when {
+            clearTime -> null
+            newTime != null -> newTime
+            else -> existingTime
+        }
+        val formatted = if (!targetTime.isNullOrBlank()) "${targetDate}T$targetTime" else targetDate
+        doc.setScalar(key, formatted)
     }
 
     private fun splitDateAndTime(raw: String?): Pair<String?, String?> {

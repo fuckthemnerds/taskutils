@@ -97,7 +97,7 @@ class FrontmatterDocument private constructor(
         if (inlineRaw.startsWith("[") && inlineRaw.endsWith("]")) {
             val inner = inlineRaw.substring(1, inlineRaw.length - 1).trim()
             if (inner.isEmpty()) return emptyList()
-            return inner.split(',')
+            return splitInlineYamlList(inner)
                 .map { unquoteYamlScalar(it.trim()) }
                 .filter { it.isNotEmpty() }
         }
@@ -255,11 +255,40 @@ class FrontmatterDocument private constructor(
             )
         }
 
+        private fun splitInlineYamlList(inner: String): List<String> {
+            val items = mutableListOf<String>()
+            val sb = StringBuilder()
+            var quoteChar: Char? = null
+            var i = 0
+            while (i < inner.length) {
+                val c = inner[i]
+                if (quoteChar == '"' && c == '\\' && i + 1 < inner.length) {
+                    sb.append(c).append(inner[i + 1])
+                    i += 2
+                    continue
+                }
+                if (c == '"' || c == '\'') {
+                    if (quoteChar == null) quoteChar = c else if (quoteChar == c) quoteChar = null
+                    sb.append(c)
+                } else if (c == ',' && quoteChar == null) {
+                    items.add(sb.toString())
+                    sb.setLength(0)
+                } else {
+                    sb.append(c)
+                }
+                i++
+            }
+            if (sb.isNotEmpty()) items.add(sb.toString())
+            return items
+        }
+
         fun unquoteYamlScalar(raw: String): String {
             val trimmed = raw.trim()
             if (trimmed.length >= 2) {
                 if (trimmed.startsWith('"') && trimmed.endsWith('"')) {
                     return trimmed.substring(1, trimmed.length - 1)
+                        .replace("\\n", "\n")
+                        .replace("\\r", "\r")
                         .replace("\\\"", "\"")
                         .replace("\\\\", "\\")
                 }
@@ -273,6 +302,8 @@ class FrontmatterDocument private constructor(
 
         fun formatScalarIfNeeded(value: String): String {
             val needsQuotes = value.isEmpty() ||
+                value.contains('\n') ||
+                value.contains('\r') ||
                 value.startsWith("[[") ||
                 value.startsWith("#") ||
                 value.startsWith("\"") ||
@@ -283,18 +314,26 @@ class FrontmatterDocument private constructor(
                 value.startsWith("[") ||
                 value.startsWith("{")
             return if (needsQuotes) {
-                "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+                "\"" + escapeDoubleQuoted(value) + "\""
             } else {
                 value
             }
         }
 
         private fun formatYamlListItem(value: String): String {
-            return if (value.any { it == ',' || it == ':' || it == '[' || it == ']' || it == '#' || it == ' ' }) {
-                "\"" + value.replace("\\", "\\\\").replace("\"", "\\\"") + "\""
+            return if (value.any { it == ',' || it == ':' || it == '[' || it == ']' || it == '#' || it == ' ' || it == '\n' || it == '\r' || it == '"' }) {
+                "\"" + escapeDoubleQuoted(value) + "\""
             } else {
                 value
             }
+        }
+
+        private fun escapeDoubleQuoted(value: String): String {
+            return value
+                .replace("\\", "\\\\")
+                .replace("\"", "\\\"")
+                .replace("\r", "\\r")
+                .replace("\n", "\\n")
         }
     }
 }

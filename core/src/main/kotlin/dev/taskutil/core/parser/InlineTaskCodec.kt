@@ -215,19 +215,29 @@ object InlineTaskCodec {
         }
 
         val tags = TAG_REGEX.findAll(text).map { it.groupValues[1] }.distinct().toList()
+        text = TAG_REGEX.replace(text, " ")
         val contexts = CONTEXT_REGEX.findAll(text).map { it.groupValues[1] }.distinct().toList()
+        text = CONTEXT_REGEX.replace(text, " ")
 
         PLUS_WIKILINK_REGEX.findAll(text).forEach { extraProjects.add(it.groupValues[1].trim()) }
+        text = PLUS_WIKILINK_REGEX.replace(text, " ")
         PLUS_PROJ_REGEX.findAll(text).forEach { extraProjects.add(it.groupValues[1].trim()) }
-        WIKILINK_REGEX.find(text)?.groupValues?.get(1)?.trim()?.let {
-            if (it.isNotEmpty() && extraProjects.none { p -> p.equals(it, ignoreCase = true) }) {
-                extraProjects.add(it)
+        text = PLUS_PROJ_REGEX.replace(text, " ")
+        WIKILINK_REGEX.findAll(text).forEach { m ->
+            val proj = m.groupValues[1].trim()
+            if (proj.isNotEmpty() && extraProjects.none { p -> p.equals(proj, ignoreCase = true) }) {
+                extraProjects.add(proj)
             }
         }
+        text = WIKILINK_REGEX.replace(text, " ")
         val projects = extraProjects.distinct()
 
         val cleanedTitle = text.replace(Regex("\\s+"), " ").trim()
-        val style = dialect.inline.writeFormat
+        val style = when {
+            hasEmoji && !hasBracket -> InlineFormatStyle.EMOJI
+            hasBracket && !hasEmoji -> InlineFormatStyle.BRACKET
+            else -> dialect.inline.writeFormat
+        }
         val contentHash = TaskItem.computeContentHash(rawLine)
         val corpusId = "inline:$relativePath:$lineNumber:${contentHash.take(8)}"
 
@@ -515,28 +525,26 @@ object InlineTaskCodec {
         expectedRawLine: String,
         newLine: String,
         insertExtraLineBefore: String? = null
-    ): String {
-        val newline = if (fileContent.contains("\r\n")) "\r\n" else "\n"
-        val lines = fileContent.replace("\r\n", "\n").split('\n').toMutableList()
-        val zeroIdx = lineNumber - 1
-        val targetIndex = when {
-            zeroIdx in lines.indices && lines[zeroIdx] == expectedRawLine -> zeroIdx
-            else -> lines.indexOfFirst { it == expectedRawLine }
-        }
-        if (targetIndex < 0) {
-            error("Target inline task line not found in file: $expectedRawLine")
-        }
+    ): String = editLineInFile(fileContent, lineNumber, expectedRawLine) { lines, targetIndex ->
         lines[targetIndex] = newLine
         if (insertExtraLineBefore != null) {
             lines.add(targetIndex, insertExtraLineBefore)
         }
-        return lines.joinToString(newline)
     }
 
     fun deleteLineInFile(
         fileContent: String,
         lineNumber: Int,
         expectedRawLine: String
+    ): String = editLineInFile(fileContent, lineNumber, expectedRawLine) { lines, targetIndex ->
+        lines.removeAt(targetIndex)
+    }
+
+    private fun editLineInFile(
+        fileContent: String,
+        lineNumber: Int,
+        expectedRawLine: String,
+        transform: (MutableList<String>, Int) -> Unit
     ): String {
         val newline = if (fileContent.contains("\r\n")) "\r\n" else "\n"
         val lines = fileContent.replace("\r\n", "\n").split('\n').toMutableList()
@@ -548,7 +556,7 @@ object InlineTaskCodec {
         if (targetIndex < 0) {
             error("Target inline task line not found in file: $expectedRawLine")
         }
-        lines.removeAt(targetIndex)
+        transform(lines, targetIndex)
         return lines.joinToString(newline)
     }
 

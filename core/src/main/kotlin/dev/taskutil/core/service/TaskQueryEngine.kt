@@ -34,7 +34,7 @@ object TaskQueryEngine {
         return tasks.filter { task ->
             if (!filter.includeCompleted && task.status.isTerminal) return@filter false
             if (filter.status != null && task.status != filter.status) return@filter false
-            if (!filter.project.isNullOrBlank() && !task.project.equals(filter.project, ignoreCase = true)) {
+            if (!filter.project.isNullOrBlank() && task.effectiveProjects.none { it.equals(filter.project, ignoreCase = true) }) {
                 return@filter false
             }
             if (!filter.tag.isNullOrBlank() && task.tags.none { it.equals(filter.tag.removePrefix("#"), ignoreCase = true) }) {
@@ -250,33 +250,44 @@ object TaskQueryEngine {
     fun summarizeTags(
         tasks: List<TaskItem>,
         today: LocalDate = LocalDate.now()
-    ): List<MetadataBucket> {
-        val todayStr = today.toString()
-        val tags = tasks.flatMap { it.tags }.distinct()
-        return tags.map { tag ->
-            val matching = tasks.filter { t -> t.tags.any { it.equals(tag, ignoreCase = true) } }
-            MetadataBucket(
-                name = tag,
-                openCount = matching.count { !it.status.isTerminal },
-                completedCount = matching.count { it.status.isTerminal },
-                overdueCount = matching.count { !it.status.isTerminal && it.dueDate != null && it.dueDate < todayStr }
-            )
-        }.sortedWith(compareByDescending<MetadataBucket> { it.openCount }.thenBy { it.name.lowercase() })
-    }
+    ): List<MetadataBucket> = summarizeTokens(tasks, today) { it.tags }
 
     fun summarizeContexts(
         tasks: List<TaskItem>,
         today: LocalDate = LocalDate.now()
+    ): List<MetadataBucket> = summarizeTokens(tasks, today) { it.contexts }
+
+    private fun summarizeTokens(
+        tasks: List<TaskItem>,
+        today: LocalDate,
+        selector: (TaskItem) -> List<String>
     ): List<MetadataBucket> {
         val todayStr = today.toString()
-        val contexts = tasks.flatMap { it.contexts }.distinct()
-        return contexts.map { ctx ->
-            val matching = tasks.filter { t -> t.contexts.any { it.equals(ctx, ignoreCase = true) } }
+        val displayNames = linkedMapOf<String, String>()
+        val counts = linkedMapOf<String, IntArray>() // [open, completed, overdue]
+        for (task in tasks) {
+            val isTerminal = task.status.isTerminal
+            val isOverdue = !isTerminal && task.dueDate != null && task.dueDate < todayStr
+            val seenInTask = HashSet<String>()
+            for (raw in selector(task)) {
+                val key = raw.lowercase()
+                if (!seenInTask.add(key)) continue
+                displayNames.putIfAbsent(key, raw)
+                val arr = counts.getOrPut(key) { IntArray(3) }
+                if (isTerminal) {
+                    arr[1]++
+                } else {
+                    arr[0]++
+                    if (isOverdue) arr[2]++
+                }
+            }
+        }
+        return counts.entries.map { (key, arr) ->
             MetadataBucket(
-                name = ctx,
-                openCount = matching.count { !it.status.isTerminal },
-                completedCount = matching.count { it.status.isTerminal },
-                overdueCount = matching.count { !it.status.isTerminal && it.dueDate != null && it.dueDate < todayStr }
+                name = displayNames.getValue(key),
+                openCount = arr[0],
+                completedCount = arr[1],
+                overdueCount = arr[2]
             )
         }.sortedWith(compareByDescending<MetadataBucket> { it.openCount }.thenBy { it.name.lowercase() })
     }

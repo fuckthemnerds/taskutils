@@ -203,7 +203,19 @@ object QueryParser {
 
     private fun unquoteIfWrapped(raw: String): String {
         if (raw.length >= 2 && raw.startsWith('"') && raw.endsWith('"')) {
-            return raw.substring(1, raw.length - 1)
+            val inner = raw.substring(1, raw.length - 1)
+            var i = 0
+            while (i < inner.length) {
+                if (inner[i] == '\\' && i + 1 < inner.length) {
+                    i += 2
+                    continue
+                }
+                if (inner[i] == '"') {
+                    return raw
+                }
+                i++
+            }
+            return inner
                 .replace("\\\"", "\"")
                 .replace("\\\\", "\\")
         }

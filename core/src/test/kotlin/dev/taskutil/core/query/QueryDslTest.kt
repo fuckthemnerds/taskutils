@@ -28,7 +28,11 @@ class QueryDslTest {
             projects = listOf("Łódź Launch"),
             contexts = listOf("office"),
             tags = listOf("work/reports"),
-            props = mapOf("effort" to JsonPrimitive(4), "platforms" to JsonArray(listOf(JsonPrimitive("android"), JsonPrimitive("linux")))),
+            props = mapOf(
+                "effort" to JsonPrimitive(4),
+                "due date" to JsonPrimitive("next week"),
+                "platforms" to JsonArray(listOf(JsonPrimitive("android"), JsonPrimitive("linux")))
+            ),
             source = TaskSource.YamlFile("Tasks/Report.md")
         ),
         TaskItem(
@@ -59,6 +63,7 @@ class QueryDslTest {
         assertEquals(listOf("t-1"), QueryEvaluator.filter(sampleTasks, "status:open due:<next7d", today).map { it.id })
         assertEquals(listOf("t-1"), QueryEvaluator.filter(sampleTasks, "project:~lodz tag:work", today).map { it.id })
         assertEquals(listOf("t-1"), QueryEvaluator.filter(sampleTasks, "prop:effort>=3 prop:platforms=any(android,ios)", today).map { it.id })
+        assertEquals(listOf("t-1"), QueryEvaluator.filter(sampleTasks, "prop:\"due date\"=\"next week\"", today).map { it.id })
         assertEquals(listOf("t-2"), QueryEvaluator.filter(sampleTasks, "blocked:true priority:>=high", today).map { it.id })
         assertEquals(listOf("t-1"), QueryEvaluator.filter(sampleTasks, "blocking:true has-subtasks:true", today).map { it.id })
         assertEquals(listOf("t-3"), QueryEvaluator.filter(sampleTasks, "subtask:true parent-open:true", today).map { it.id })

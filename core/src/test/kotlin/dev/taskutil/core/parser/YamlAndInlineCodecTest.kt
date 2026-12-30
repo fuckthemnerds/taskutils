@@ -99,11 +99,22 @@ class YamlAndInlineCodecTest {
         assertEquals(2, tasks.size)
 
         val emojiTask = tasks[0]
-        assertEquals("Read constitution #studia [[Uniwersytet]]", emojiTask.title)
+        assertEquals("Read constitution", emojiTask.title)
         assertEquals(TaskPriority.HIGH, emojiTask.priority)
         assertEquals("2026-12-15", emojiTask.dueDate)
         assertEquals(listOf("studia"), emojiTask.tags)
         assertEquals("Uniwersytet", emojiTask.project)
+        assertEquals(InlineFormatStyle.EMOJI, (emojiTask.source as dev.taskutil.core.model.TaskSource.InlineLine).formatStyle)
+
+        val mutatedEmoji = InlineTaskCodec.applyMutation(
+            emojiTask,
+            TaskMutation(removeTags = listOf("studia"), clearProject = true),
+            LocalDate.of(2026, 12, 11)
+        )
+        assertFalse(mutatedEmoji.contains("#studia"))
+        assertFalse(mutatedEmoji.contains("[[Uniwersytet]]"))
+        assertTrue(mutatedEmoji.contains("📅 2026-12-15"))
+        assertTrue(mutatedEmoji.contains("⏫"))
 
         val dvTask = tasks[1]
         assertEquals("Giihih", dvTask.title)
@@ -247,5 +258,18 @@ class YamlAndInlineCodecTest {
         val isoExact = QuickCaptureParser.parse("Meeting ^2026-12-20T14:15", today)
         assertEquals("Meeting", isoExact.title)
         assertEquals("2026-12-20T14:15", isoExact.reminderAt)
+    }
+
+    @Test
+    fun `frontmatter preserves quoted commas in inline lists and escapes newlines in scalars`() {
+        val doc = FrontmatterDocument.empty()
+        doc.setInlineList("projects", listOf("[[Law, Vol 1]]", "[[Other]]"))
+        doc.setScalar("note", FrontmatterDocument.formatScalarIfNeeded("line1\nstatus: done"))
+        val rendered = doc.render()
+
+        val reparsed = FrontmatterDocument.parse(rendered)
+        assertEquals(listOf("[[Law, Vol 1]]", "[[Other]]"), reparsed.getList("projects"))
+        assertEquals("line1\nstatus: done", reparsed.getScalar("note"))
+        assertNull(reparsed.getScalar("status"))
     }
 }

@@ -305,7 +305,7 @@ object SpaceEvaluator {
             "created_date" -> matchDate(task.createdAt?.take(10), op, cond.days, valStr, today)
             "happens_date" -> matchDate(task.happensDate, op, cond.days, valStr, today)
             "tag" -> matchListField(task.tags, op, valStr)
-            "project" -> matchListField(task.projects, op, valStr)
+            "project" -> matchListField(task.effectiveProjects, op, valStr)
             "context" -> matchListField(task.contexts, op, valStr)
             "text" -> {
                 val hay = "${task.title}\n${task.description.orEmpty()}"
@@ -320,8 +320,8 @@ object SpaceEvaluator {
                 val propKey = cond.propertyName ?: return true
                 val rawVal = task.props[propKey]
                 when (op) {
-                    "is_null" -> rawVal == null
-                    "is_not_null" -> rawVal != null
+                    "is_null" -> rawVal == null || rawVal is kotlinx.serialization.json.JsonNull
+                    "is_not_null" -> rawVal != null && rawVal !is kotlinx.serialization.json.JsonNull
                     "equals" -> propMatches(rawVal, valStr)
                     "not_equals" -> !propMatches(rawVal, valStr)
                     "contains" -> rawVal?.toString()?.contains(valStr.orEmpty(), ignoreCase = true) == true
