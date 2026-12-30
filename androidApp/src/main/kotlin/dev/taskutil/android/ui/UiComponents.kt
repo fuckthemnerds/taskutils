@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -216,7 +217,9 @@ fun UiBadge(
         Text(
             text = text,
             style = UiMonoStyle,
-            color = contentColor
+            color = contentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -248,6 +251,8 @@ fun UiSectionEyebrow(
         text = text.uppercase(),
         style = MaterialTheme.typography.labelMedium,
         color = color,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
         modifier = modifier
     )
 }
@@ -283,7 +288,7 @@ fun UiBottomPickerSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 16.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
@@ -291,7 +296,10 @@ fun UiBottomPickerSheet(
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.6.sp,
-                        color = UiTokens.TextSecondary
+                        color = UiTokens.TextSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
                         Icon(
@@ -349,7 +357,9 @@ fun UiTogglePill(
             style = MaterialTheme.typography.labelLarge,
             color = if (selected) UiTokens.TextPrimary else UiTokens.TextSecondary,
             fontWeight = if (selected) FontWeight.Medium else FontWeight.Normal,
-            maxLines = 1
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.widthIn(max = 180.dp)
         )
         if (trailingContent != null) {
             trailingContent()
@@ -389,8 +399,7 @@ fun UiDropdownPill(
                 leadingContent()
             }
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.weight(1f, fill = false)
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 if (label.isNotBlank()) {
                     Text(
@@ -405,7 +414,8 @@ fun UiDropdownPill(
                     style = MaterialTheme.typography.labelLarge,
                     color = UiTokens.TextPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 180.dp)
                 )
             }
             Icon(
@@ -520,7 +530,9 @@ fun UiQuickPropertyPill(
                     text = defaultLabel,
                     style = MaterialTheme.typography.labelLarge,
                     color = UiTokens.TextSecondary,
-                    maxLines = 1
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 180.dp)
                 )
                 if (!showPlusOnDefault) {
                     Icon(
@@ -540,7 +552,8 @@ fun UiQuickPropertyPill(
                     color = UiTokens.TextPrimary,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.widthIn(max = 180.dp)
                 )
                 if (showChevronWhenActive) {
                     Icon(
@@ -796,8 +809,7 @@ fun <T> UiQuietTabBar(
                 modifier = Modifier
                     .weight(1f)
                     .background(if (selected) UiTokens.InfoSurface else UiTokens.Layer01, RectangleShape)
-                    .clickable { onSelect(key) }
-                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                    .clickable { onSelect(key) },
                 contentAlignment = Alignment.Center
             ) {
                 if (selected) {
@@ -814,7 +826,8 @@ fun <T> UiQuietTabBar(
                     style = MaterialTheme.typography.labelMedium,
                     fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                     color = if (selected) UiTokens.TextPrimary else UiTokens.TextSecondary,
-                    letterSpacing = 0.5.sp
+                    letterSpacing = 0.5.sp,
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
                 )
             }
             if (idx < tabs.lastIndex) {
@@ -858,10 +871,10 @@ fun UiBoxSection(
                     .then(
                         if (collapsible) Modifier.clickable { expanded = !expanded } else Modifier
                     ),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                UiSectionEyebrow(text = title)
+                UiSectionEyebrow(text = title, modifier = Modifier.weight(1f))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)

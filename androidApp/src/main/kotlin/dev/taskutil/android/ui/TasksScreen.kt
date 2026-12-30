@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.CheckCircle
@@ -176,7 +178,7 @@ fun TasksScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                        .padding(horizontal = 8.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
@@ -184,30 +186,32 @@ fun TasksScreen(
                         text = "${state.selectedTaskIds.size} SELECTED",
                         style = UiMonoStyle,
                         color = UiTokens.TextPrimary,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onSelectAll) {
-                            Icon(Icons.Default.SelectAll, contentDescription = "Select all", tint = UiTokens.TextPrimary)
+                        IconButton(onClick = onSelectAll, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.SelectAll, contentDescription = "Select all", tint = UiTokens.TextPrimary, modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = onBulkComplete) {
-                            Icon(Icons.Default.DoneAll, contentDescription = "Complete selected", tint = UiTokens.SuccessText)
+                        IconButton(onClick = onBulkComplete, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.DoneAll, contentDescription = "Complete selected", tint = UiTokens.SuccessText, modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { showBulkDatePicker = true }) {
-                            Icon(Icons.Default.Event, contentDescription = "Set due date", tint = UiTokens.InteractiveOnDark)
+                        IconButton(onClick = { showBulkDatePicker = true }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.Event, contentDescription = "Set due date", tint = UiTokens.InteractiveOnDark, modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = { showBulkPriorityMenu = true }) {
-                            Icon(Icons.Default.Flag, contentDescription = "Set priority", tint = UiTokens.WarningText)
+                        IconButton(onClick = { showBulkPriorityMenu = true }, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.Flag, contentDescription = "Set priority", tint = UiTokens.WarningText, modifier = Modifier.size(18.dp))
                         }
-                        IconButton(onClick = onBulkDelete) {
+                        IconButton(onClick = onBulkDelete, modifier = Modifier.size(36.dp)) {
                             Icon(
                                 Icons.Default.Delete,
                                 contentDescription = "Delete selected",
-                                tint = UiTokens.ErrorText
+                                tint = UiTokens.ErrorText,
+                                modifier = Modifier.size(18.dp)
                             )
                         }
-                        IconButton(onClick = onClearSelection) {
-                            Icon(Icons.Default.Close, contentDescription = "Clear selection", tint = UiTokens.TextSecondary)
+                        IconButton(onClick = onClearSelection, modifier = Modifier.size(36.dp)) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear selection", tint = UiTokens.TextSecondary, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -233,7 +237,7 @@ fun TasksScreen(
             colors = uiTextFieldColors(),
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 6.dp)
+                .padding(horizontal = 16.dp, vertical = 8.dp)
         )
 
         val inProjectView = state.isInsideProjectView && !state.selectedProject.isNullOrBlank()
@@ -306,6 +310,7 @@ fun TasksScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -569,16 +574,22 @@ fun TasksScreen(
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
                                         val isOverdueSec = section.key == "0000_overdue"
                                         Text(
                                             text = section.title.uppercase(),
                                             style = MaterialTheme.typography.labelMedium,
                                             fontWeight = FontWeight.SemiBold,
                                             letterSpacing = 0.6.sp,
-                                            color = if (isOverdueSec) UiTokens.ErrorText else UiTokens.InteractiveOnDark
+                                            color = if (isOverdueSec) UiTokens.ErrorText else UiTokens.InteractiveOnDark,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false)
                                         )
-                                        Spacer(Modifier.width(8.dp))
                                         UiBadge(
                                             text = "${section.tasks.size}",
                                             containerColor = if (isOverdueSec) UiTokens.ErrorSurface else UiTokens.Layer02,
@@ -586,6 +597,7 @@ fun TasksScreen(
                                             borderColor = if (isOverdueSec) UiTokens.SupportError else UiTokens.BorderSubtle
                                         )
                                     }
+                                    Spacer(Modifier.width(8.dp))
                                     Icon(
                                         imageVector = if (isSectionCollapsed) Icons.Default.ExpandMore else Icons.Default.ExpandLess,
                                         contentDescription = null,
@@ -728,18 +740,21 @@ fun TaskCard(
                     .weight(1f)
                     .padding(12.dp)
             ) {
-                Row(verticalAlignment = Alignment.Top) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.Top
+                ) {
                     UiTaskStatusBox(
                         status = task.status,
                         isOverdue = isOverdue,
                         boxSize = 18.dp,
-                        touchTargetSize = 28.dp,
+                        touchTargetSize = 22.dp,
                         onStatusChange = onUpdateStatus
                     )
 
                     Spacer(Modifier.width(8.dp))
 
-                    Column(modifier = Modifier.weight(1f)) {
+                    Column(modifier = Modifier.weight(1f).padding(top = 1.dp)) {
                         Text(
                             text = task.title,
                             style = MaterialTheme.typography.titleSmall,
@@ -761,15 +776,27 @@ fun TaskCard(
                             )
                         }
 
-                        Spacer(Modifier.height(6.dp))
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            verticalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
+                        val hasMeta = !task.project.isNullOrBlank() ||
+                            !task.dueDate.isNullOrBlank() ||
+                            !task.scheduledDate.isNullOrBlank() ||
+                            task.priority != TaskPriority.NONE ||
+                            task.recurrence != null ||
+                            !task.reminderAt.isNullOrBlank() ||
+                            task.tags.isNotEmpty() ||
+                            task.contexts.isNotEmpty() ||
+                            task.props.isNotEmpty()
+                        if (hasMeta) {
+                            Spacer(Modifier.height(6.dp))
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
                             if (!task.project.isNullOrBlank()) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.clickable { onClickProject(task.project!!) }
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .clickable { onClickProject(task.project!!) }
                                 ) {
                                     Box(
                                         modifier = Modifier
@@ -793,6 +820,7 @@ fun TaskCard(
                                 }
                                 UiBadge(
                                     text = dueText,
+                                    modifier = Modifier.align(Alignment.CenterVertically),
                                     containerColor = if (isOverdue) UiTokens.ErrorSurface else UiTokens.Layer02,
                                     contentColor = if (isOverdue) UiTokens.ErrorText else UiTokens.TextPrimary,
                                     borderColor = if (isOverdue) UiTokens.SupportError else UiTokens.BorderSubtle
@@ -805,6 +833,7 @@ fun TaskCard(
                                 }
                                 UiBadge(
                                     text = schedText,
+                                    modifier = Modifier.align(Alignment.CenterVertically),
                                     containerColor = UiTokens.WarningSurface,
                                     contentColor = UiTokens.WarningText,
                                     borderColor = UiTokens.SupportWarning.copy(alpha = 0.45f)
@@ -812,14 +841,19 @@ fun TaskCard(
                             }
 
                             if (task.priority != TaskPriority.NONE) {
-                                UiPriorityIcon(priority = task.priority)
+                                UiPriorityIcon(
+                                    priority = task.priority,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
+                                )
                             }
 
                             if (task.recurrence != null) {
                                 Icon(
                                     Icons.Default.Repeat,
                                     contentDescription = "Recurring",
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .size(14.dp),
                                     tint = UiTokens.InteractiveOnDark
                                 )
                             }
@@ -828,7 +862,9 @@ fun TaskCard(
                                 Icon(
                                     Icons.Default.Notifications,
                                     contentDescription = "Reminder set",
-                                    modifier = Modifier.size(14.dp),
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .size(14.dp),
                                     tint = UiTokens.WarningText
                                 )
                             }
@@ -838,7 +874,9 @@ fun TaskCard(
                                     text = "#$tag",
                                     style = UiMonoStyle,
                                     color = UiTokens.InteractiveOnDark,
-                                    modifier = Modifier.clickable { onClickTag(tag) }
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .clickable { onClickTag(tag) }
                                 )
                             }
 
@@ -847,7 +885,9 @@ fun TaskCard(
                                     text = "@$ctx",
                                     style = UiMonoStyle,
                                     color = UiTokens.InfoText,
-                                    modifier = Modifier.clickable { onClickContext(ctx) }
+                                    modifier = Modifier
+                                        .align(Alignment.CenterVertically)
+                                        .clickable { onClickContext(ctx) }
                                 )
                             }
 
@@ -856,32 +896,38 @@ fun TaskCard(
                                 Text(
                                     text = "$k:$vText",
                                     style = UiMonoStyle,
-                                    color = UiTokens.TextSecondary
+                                    color = UiTokens.TextSecondary,
+                                    modifier = Modifier.align(Alignment.CenterVertically)
                                 )
                             }
+                        }
                         }
                     }
 
                     if (subtasks.isNotEmpty()) {
-                        AssistChip(
-                            onClick = onToggleExpand,
-                            shape = RectangleShape,
-                            colors = uiAssistChipColors(),
-                            border = uiAssistChipBorder(),
-                            label = {
-                                Text(
-                                    text = "${subtasks.count { it.status.isTerminal }}/${subtasks.size}",
-                                    style = UiMonoStyle
-                                )
-                            },
-                            trailingIcon = {
-                                Icon(
-                                    if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                                    contentDescription = "Expand subtasks",
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
-                        )
+                        Spacer(Modifier.width(8.dp))
+                        Row(
+                            modifier = Modifier
+                                .height(24.dp)
+                                .background(UiTokens.Layer02, RectangleShape)
+                                .border(UiTokens.BorderWidth, UiTokens.BorderSubtle, RectangleShape)
+                                .clickable(onClick = onToggleExpand)
+                                .padding(horizontal = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Text(
+                                text = "${subtasks.count { it.status.isTerminal }}/${subtasks.size}",
+                                style = UiMonoStyle,
+                                color = UiTokens.TextPrimary
+                            )
+                            Icon(
+                                if (expanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                                contentDescription = "Expand subtasks",
+                                tint = UiTokens.TextSecondary,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
                     }
                 }
 

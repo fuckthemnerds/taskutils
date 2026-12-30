@@ -3,6 +3,7 @@ package dev.taskutil.android.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
@@ -98,6 +100,7 @@ fun KanbanScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
@@ -275,18 +278,16 @@ fun KanbanColumnView(
         color = UiTokens.Layer01
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            if (column.colorHex != null) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(UiTokens.AccentBarWidth)
-                        .background(parseHexColor(column.colorHex))
-                )
-            }
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(UiTokens.AccentBarWidth)
+                    .background(if (column.colorHex != null) parseHexColor(column.colorHex) else Color.Transparent)
+            )
             Column(modifier = Modifier.padding(12.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
@@ -308,7 +309,10 @@ fun KanbanColumnView(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Row(verticalAlignment = Alignment.CenterVertically) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         UiBadge(text = column.tasks.size.toString())
                         IconButton(onClick = onQuickAdd, modifier = Modifier.size(28.dp)) {
                             Icon(
@@ -349,13 +353,14 @@ fun KanbanColumnView(
                         ) {
                             Column(modifier = Modifier.padding(10.dp)) {
                                 Row(
+                                    modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.Top,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     UiTaskStatusBox(
                                         status = task.status,
                                         boxSize = 16.dp,
-                                        touchTargetSize = 24.dp,
+                                        touchTargetSize = 22.dp,
                                         onStatusChange = { newStatus -> onUpdateStatus(task, newStatus) }
                                     )
                                     Text(
@@ -365,73 +370,84 @@ fun KanbanColumnView(
                                         color = UiTokens.TextPrimary,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                                        modifier = Modifier.weight(1f).padding(top = 1.dp)
                                     )
                                     if (task.priority != TaskPriority.NONE) {
-                                        UiPriorityIcon(priority = task.priority)
+                                        UiPriorityIcon(
+                                            priority = task.priority,
+                                            modifier = Modifier.padding(top = 2.dp)
+                                        )
                                     }
                                 }
 
-                                Spacer(Modifier.height(6.dp))
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Column {
-                                        if (!task.project.isNullOrBlank()) {
-                                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(7.dp)
-                                                        .background(
-                                                            projectColorMap[task.project!!.lowercase()]
-                                                                ?: UiTokens.Interactive,
-                                                            RectangleShape
-                                                        )
-                                                )
-                                                Spacer(Modifier.width(4.dp))
+                                val showFooter = !task.project.isNullOrBlank() ||
+                                    !task.dueDate.isNullOrBlank() ||
+                                    canMoveLeft ||
+                                    canMoveRight
+                                if (showFooter) {
+                                    Spacer(Modifier.height(6.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            if (!task.project.isNullOrBlank()) {
+                                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .size(7.dp)
+                                                            .background(
+                                                                projectColorMap[task.project!!.lowercase()]
+                                                                    ?: UiTokens.Interactive,
+                                                                RectangleShape
+                                                            )
+                                                    )
+                                                    Spacer(Modifier.width(4.dp))
+                                                    Text(
+                                                        text = task.project!!,
+                                                        style = UiMonoStyle,
+                                                        color = UiTokens.TextSecondary,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
+                                                    )
+                                                }
+                                            }
+                                            if (!task.dueDate.isNullOrBlank()) {
                                                 Text(
-                                                    text = task.project!!,
+                                                    text = "DUE ${task.dueDate}",
                                                     style = UiMonoStyle,
-                                                    color = UiTokens.TextSecondary
+                                                    color = UiTokens.InteractiveOnDark
                                                 )
                                             }
                                         }
-                                        if (!task.dueDate.isNullOrBlank()) {
-                                            Text(
-                                                text = "DUE ${task.dueDate}",
-                                                style = UiMonoStyle,
-                                                color = UiTokens.InteractiveOnDark
-                                            )
-                                        }
-                                    }
 
-                                    Row {
-                                        if (canMoveLeft) {
-                                            IconButton(
-                                                onClick = { onMoveLeft(task) },
-                                                modifier = Modifier.size(28.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.AutoMirrored.Filled.ArrowBack,
-                                                    contentDescription = "Move left",
-                                                    tint = UiTokens.TextSecondary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
+                                        Row {
+                                            if (canMoveLeft) {
+                                                IconButton(
+                                                    onClick = { onMoveLeft(task) },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.AutoMirrored.Filled.ArrowBack,
+                                                        contentDescription = "Move left",
+                                                        tint = UiTokens.TextSecondary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
-                                        }
-                                        if (canMoveRight) {
-                                            IconButton(
-                                                onClick = { onMoveRight(task) },
-                                                modifier = Modifier.size(28.dp)
-                                            ) {
-                                                Icon(
-                                                    Icons.AutoMirrored.Filled.ArrowForward,
-                                                    contentDescription = "Move right",
-                                                    tint = UiTokens.TextSecondary,
-                                                    modifier = Modifier.size(16.dp)
-                                                )
+                                            if (canMoveRight) {
+                                                IconButton(
+                                                    onClick = { onMoveRight(task) },
+                                                    modifier = Modifier.size(28.dp)
+                                                ) {
+                                                    Icon(
+                                                        Icons.AutoMirrored.Filled.ArrowForward,
+                                                        contentDescription = "Move right",
+                                                        tint = UiTokens.TextSecondary,
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }

@@ -8,12 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -226,6 +228,7 @@ fun QuickCaptureSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .imePadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -254,7 +257,7 @@ fun QuickCaptureSheet(
             // Quick Add Header Row (fixed-size buttons on the right so layout never shifts)
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(
@@ -267,7 +270,8 @@ fun QuickCaptureSheet(
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.6.sp,
-                        color = UiTokens.TextPrimary
+                        color = UiTokens.TextPrimary,
+                        maxLines = 1
                     )
                     if (!activeSpaceName.isNullOrBlank()) {
                         UiBadge(
@@ -286,7 +290,7 @@ fun QuickCaptureSheet(
                     val searchPillLabel = if (liveQuery.length >= 2 && liveMatchCount > 0) {
                         "Search ($liveMatchCount)"
                     } else {
-                        "Recent / Search"
+                        "Search"
                     }
                     UiTogglePill(
                         label = searchPillLabel,
@@ -990,6 +994,7 @@ fun QuickCaptureSheet(
                     shape = RectangleShape,
                     colors = uiOutlinedButtonColors(),
                     border = uiOutlinedButtonBorder(),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
@@ -1026,6 +1031,7 @@ fun QuickCaptureSheet(
                     border = uiBorderStroke(
                         color = if (input.isNotBlank()) UiTokens.InteractiveOnDark else UiTokens.BorderSubtle
                     ),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier
                         .weight(1f)
                         .height(40.dp)
@@ -1227,12 +1233,13 @@ private fun OmnibarUpperResultsPanel(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             UiSectionEyebrow(
                 text = if (q.isEmpty()) "RECENT" else "OMNIBAR RESULTS · \"$q\"",
-                color = UiTokens.InteractiveOnDark
+                color = UiTokens.InteractiveOnDark,
+                modifier = Modifier.weight(1f)
             )
             IconButton(onClick = onClose, modifier = Modifier.size(22.dp)) {
                 Icon(

@@ -227,7 +227,7 @@ fun SettingsScreen(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -290,7 +290,7 @@ fun SettingsScreen(
                 Text("Default Capture Target", style = MaterialTheme.typography.titleMedium, color = UiTokens.TextPrimary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -343,7 +343,7 @@ fun SettingsScreen(
                 Text("Device calendar Integration", style = MaterialTheme.typography.titleMedium, color = UiTokens.TextPrimary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -430,10 +430,15 @@ fun SettingsScreen(
 
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Text("Remove completed tasks from calendar", style = MaterialTheme.typography.bodySmall, color = UiTokens.TextPrimary)
+                        Text(
+                            "Remove completed tasks from calendar",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = UiTokens.TextPrimary,
+                            modifier = Modifier.weight(1f)
+                        )
                         Switch(
                             checked = state.preferences.removeCompletedFromCalendar,
                             colors = uiSwitchColors(),
@@ -480,7 +485,7 @@ fun SettingsScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
@@ -555,10 +560,15 @@ fun SettingsScreen(
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("Daily Morning Briefing (~08:00)", style = MaterialTheme.typography.bodyMedium, color = UiTokens.TextPrimary)
+                    Text(
+                        "Daily Morning Briefing (~08:00)",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = UiTokens.TextPrimary,
+                        modifier = Modifier.weight(1f)
+                    )
                     Switch(
                         checked = state.preferences.dailyBriefingEnabled,
                         onCheckedChange = onUpdateDailyBriefing,

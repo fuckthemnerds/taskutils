@@ -1,6 +1,7 @@
 package dev.taskutil.android.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.AlertDialog
@@ -15,6 +16,7 @@ import androidx.compose.material3.TimePickerDefaults
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import java.time.Instant
@@ -121,20 +123,25 @@ fun TaskTimePickerDialog(
         textContentColor = UiTokens.TextPrimary,
         title = { Text("Select Time") },
         text = {
-            TimePicker(
-                state = timePickerState,
-                colors = TimePickerDefaults.colors(
-                    clockDialColor = UiTokens.Layer02,
-                    clockDialSelectedContentColor = UiTokens.TextOnColor,
-                    clockDialUnselectedContentColor = UiTokens.TextPrimary,
-                    selectorColor = UiTokens.Interactive,
-                    containerColor = UiTokens.Layer01,
-                    timeSelectorSelectedContainerColor = UiTokens.InfoSurface,
-                    timeSelectorUnselectedContainerColor = UiTokens.Layer02,
-                    timeSelectorSelectedContentColor = UiTokens.TextPrimary,
-                    timeSelectorUnselectedContentColor = UiTokens.TextSecondary
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.Center
+            ) {
+                TimePicker(
+                    state = timePickerState,
+                    colors = TimePickerDefaults.colors(
+                        clockDialColor = UiTokens.Layer02,
+                        clockDialSelectedContentColor = UiTokens.TextOnColor,
+                        clockDialUnselectedContentColor = UiTokens.TextPrimary,
+                        selectorColor = UiTokens.Interactive,
+                        containerColor = UiTokens.Layer01,
+                        timeSelectorSelectedContainerColor = UiTokens.InfoSurface,
+                        timeSelectorUnselectedContainerColor = UiTokens.Layer02,
+                        timeSelectorSelectedContentColor = UiTokens.TextPrimary,
+                        timeSelectorUnselectedContentColor = UiTokens.TextSecondary
+                    )
                 )
-            )
+            }
         },
         confirmButton = {
             TextButton(
@@ -146,7 +153,7 @@ fun TaskTimePickerDialog(
             }
         },
         dismissButton = {
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+            Row {
                 if (onClear != null) {
                     TextButton(onClick = onClear) {
                         Text("Clear", color = UiTokens.ErrorText)

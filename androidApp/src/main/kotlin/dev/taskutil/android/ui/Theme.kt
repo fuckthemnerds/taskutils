@@ -9,11 +9,13 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.LineHeightStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.taskutil.android.R
@@ -109,14 +111,24 @@ val UiMonoStyle = TextStyle(
     fontSize = 11.sp,
     lineHeight = 15.sp,
     letterSpacing = 0.2.sp,
-    fontFeatureSettings = "tnum"
+    fontFeatureSettings = "tnum",
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.Both
+    )
 )
 
 val UiNerdIconStyle = TextStyle(
     fontFamily = BlexMonoNerdFontFamily,
     fontWeight = FontWeight.Normal,
     fontSize = 13.sp,
-    lineHeight = 16.sp
+    lineHeight = 16.sp,
+    platformStyle = PlatformTextStyle(includeFontPadding = false),
+    lineHeightStyle = LineHeightStyle(
+        alignment = LineHeightStyle.Alignment.Center,
+        trim = LineHeightStyle.Trim.Both
+    )
 )
 
 val UiTypography = Typography(

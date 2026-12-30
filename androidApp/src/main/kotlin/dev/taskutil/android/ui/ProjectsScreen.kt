@@ -359,7 +359,7 @@ private fun ExpandableProjectRow(
                     .weight(1f)
                     .padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -484,11 +484,12 @@ private fun ExpandableProjectRow(
                             contentColor = UiTokens.InteractiveOnDark
                         ),
                         border = uiBorderStroke(UiTokens.Interactive),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(38.dp)
                     ) {
-                        Text("Open Tasks")
+                        Text("Open Tasks", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = onOpenKanban,
@@ -498,13 +499,14 @@ private fun ExpandableProjectRow(
                             contentColor = UiTokens.TextPrimary
                         ),
                         border = uiOutlinedButtonBorder(),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
                         modifier = Modifier
                             .weight(1f)
                             .height(38.dp)
                     ) {
                         Icon(Icons.Default.ViewKanban, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(6.dp))
-                        Text("Kanban")
+                        Text("Kanban", maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -540,7 +542,7 @@ private fun ExpandableSpaceRow(
                 .clickable(onClick = onToggleExpand)
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -552,7 +554,8 @@ private fun ExpandableSpaceRow(
                     fontWeight = FontWeight.Medium,
                     color = UiTokens.TextPrimary,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
                 Spacer(Modifier.width(8.dp))
                 UiBadge(text = "$count")

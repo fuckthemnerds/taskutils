@@ -8,11 +8,14 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,6 +58,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import dev.taskutil.android.calendar.CalendarSyncManager
@@ -184,13 +188,15 @@ fun TaskEditorSheet(
             modifier = Modifier
                 .fillMaxWidth()
                 .fillMaxHeight(0.88f)
+                .imePadding()
+                .navigationBarsPadding()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
@@ -198,7 +204,10 @@ fun TaskEditorSheet(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.6.sp,
-                    color = UiTokens.TextPrimary
+                    color = UiTokens.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
@@ -435,6 +444,7 @@ fun TaskEditorSheet(
                 )
 
                 Row(
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -736,7 +746,10 @@ fun TaskEditorSheet(
                     }
                 }
 
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
                     OutlinedButton(
                         shape = RectangleShape,
                         colors = uiOutlinedButtonColors(),
@@ -1026,9 +1039,15 @@ private fun DateTimePickerRow(
             shape = RectangleShape,
             colors = uiOutlinedButtonColors(),
             border = uiOutlinedButtonBorder(),
-            modifier = Modifier.weight(1f)
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+            modifier = Modifier.weight(1f).height(36.dp)
         ) {
-            Text(dateValue.ifBlank { "Set date" }, style = UiMonoStyle)
+            Text(
+                dateValue.ifBlank { "Set date" },
+                style = UiMonoStyle,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
         if (onPickTime != null) {
             OutlinedButton(
@@ -1036,15 +1055,25 @@ private fun DateTimePickerRow(
                 shape = RectangleShape,
                 colors = uiOutlinedButtonColors(),
                 border = uiOutlinedButtonBorder(),
-                modifier = Modifier.weight(0.7f)
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                modifier = Modifier.weight(0.7f).height(36.dp)
             ) {
-                Text(timeValue?.takeIf { it.isNotBlank() } ?: "Time", style = UiMonoStyle)
+                Text(
+                    timeValue?.takeIf { it.isNotBlank() } ?: "Time",
+                    style = UiMonoStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
+        } else {
+            Spacer(Modifier.weight(0.7f))
         }
         if (dateValue.isNotBlank() || !timeValue.isNullOrBlank()) {
             IconButton(onClick = onClear, modifier = Modifier.size(28.dp)) {
                 Icon(Icons.Default.Close, contentDescription = "Clear $label", tint = UiTokens.TextSecondary, modifier = Modifier.size(16.dp))
             }
+        } else {
+            Spacer(Modifier.size(28.dp))
         }
     }
 }
