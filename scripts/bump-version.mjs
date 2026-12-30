@@ -49,6 +49,18 @@ const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
 manifest.version = version;
 fs.writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
+// --- Core APP_VERSION ---
+const configMgrPath = path.join(root, "core/src/main/kotlin/dev/taskutil/core/config/VaultConfigManager.kt");
+const configMgrText = fs.readFileSync(configMgrPath, "utf8");
+if (!/\bAPP_VERSION\s*=\s*"[^"]+"/.test(configMgrText)) {
+  console.error("Failed to update APP_VERSION in VaultConfigManager.kt");
+  process.exit(1);
+}
+fs.writeFileSync(
+  configMgrPath,
+  configMgrText.replace(/(\bAPP_VERSION\s*=\s*)"[^"]+"/, `$1"${version}"`),
+);
+
 // --- Nix release manifest ---
 const releasePath = path.join(root, "nix/release.json");
 const release = JSON.parse(fs.readFileSync(releasePath, "utf8"));

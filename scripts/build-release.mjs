@@ -139,29 +139,32 @@ if (wantAndroid) {
   // started with, so it would not see the signing env vars.
   // Retry up to 3x: Gradle/Maven occasionally rate-limits (HTTP 429) cold builds.
   let built = false;
-  for (let attempt = 1; attempt <= 3 && !built; attempt++) {
-    console.log(`Android APK build attempt ${attempt}/3`);
-    const res = spawnSync(
-      "bash",
-      ["scripts/nix-gradle.sh", "--no-daemon", ":androidApp:assembleRelease"],
-      {
-        cwd: root,
-        stdio: "inherit",
-        env: { ...process.env, ANDROID_KEYSTORE_PATH: ksPath },
-      },
-    );
-    if (res.status === 0) {
-      built = true;
-    } else if (attempt < 3) {
-      console.log("Build failed (possible Maven/Gradle 429 rate limit); retrying in 20s...");
-      spawnSync("sleep", ["20"]);
+  try {
+    for (let attempt = 1; attempt <= 3 && !built; attempt++) {
+      console.log(`Android APK build attempt ${attempt}/3`);
+      const res = spawnSync(
+        "bash",
+        ["scripts/nix-gradle.sh", "--no-daemon", ":androidApp:assembleRelease"],
+        {
+          cwd: root,
+          stdio: "inherit",
+          env: { ...process.env, ANDROID_KEYSTORE_PATH: ksPath },
+        },
+      );
+      if (res.status === 0) {
+        built = true;
+      } else if (attempt < 3) {
+        console.log("Build failed (possible Maven/Gradle 429 rate limit); retrying in 20s...");
+        spawnSync("sleep", ["20"]);
+      }
     }
+  } finally {
+    if (!keystorePath) fs.rmSync(ksPath, { force: true });
   }
   if (!built) {
     console.error("Android APK build failed after 3 attempts");
     process.exit(1);
   }
-  if (!keystorePath) fs.rmSync(ksPath, { force: true });
 
   const apkDir = path.join(root, "androidApp/build/outputs/apk/release");
   const findApks = (dir) =>
