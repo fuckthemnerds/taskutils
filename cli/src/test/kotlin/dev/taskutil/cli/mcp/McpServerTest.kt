@@ -39,6 +39,14 @@ class McpServerTest {
         ).jsonObject
         val tools = toolsResp["result"]!!.jsonObject["tools"]!!.jsonArray
         assertTrue(tools.size >= 48, "Expected >= 48 tools, got ${tools.size}")
+        for (tool in tools) {
+            val props = tool.jsonObject["inputSchema"]!!.jsonObject["properties"]!!.jsonObject
+            for ((propName, schema) in props) {
+                if (schema.jsonObject["type"]?.jsonPrimitive?.content == "array") {
+                    assertNotNull(schema.jsonObject["items"], "Missing items in ${tool.jsonObject["name"]}.$propName")
+                }
+            }
+        }
 
         // Create task with custom props & assign_id
         val createResp = json.parseToJsonElement(
@@ -92,6 +100,17 @@ class McpServerTest {
             """{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"patch_note_block","arguments":{"path":"Notes.md","block_id":"$blockId","op":"replace","new_raw":"Paragraph updated","expected_digest":"$digest"}}}"""
         )!!
         assertTrue(patchResp.contains("Paragraph updated"), "patchResp was: $patchResp")
+
+        val noteRead2 = json.parseToJsonElement(
+            server.handleLine("""{"jsonrpc":"2.0","id":91,"method":"tools/call","params":{"name":"read_note","arguments":{"path":"Notes.md"}}}""")!!
+        ).jsonObject
+        val digest2 = json.parseToJsonElement(
+            noteRead2["result"]!!.jsonObject["content"]!!.jsonArray[0].jsonObject["text"]!!.jsonPrimitive.content
+        ).jsonObject["content_digest"]!!.jsonPrimitive.content
+        val fmPatchResp = server.handleLine(
+            """{"jsonrpc":"2.0","id":92,"method":"tools/call","params":{"name":"patch_note_frontmatter","arguments":{"path":"Notes.md","key":"tags","value":["alpha","beta"],"expected_digest":"$digest2"}}}"""
+        )!!
+        assertTrue(fmPatchResp.contains("alpha"), "fmPatchResp was: $fmPatchResp")
 
         // Doctor
         val docResp = json.parseToJsonElement(

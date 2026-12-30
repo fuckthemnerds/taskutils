@@ -502,6 +502,10 @@ private fun parseFlagsAndPositionals(args: List<String>): Pair<Map<String, Strin
     return flags to pos
 }
 
+private val BOOLEAN_FLAGS = setOf(
+    "assign-id", "upsert", "include-body", "dry-run", "counts", "open-only", "clear-parent", "json"
+)
+
 private fun parseFlagsMultiAndPositionals(args: List<String>): Triple<Map<String, String>, List<String>, Map<String, List<String>>> {
     val flags = mutableMapOf<String, String>()
     val multi = mutableMapOf<String, MutableList<String>>()
@@ -510,8 +514,20 @@ private fun parseFlagsMultiAndPositionals(args: List<String>): Triple<Map<String
     while (i < args.size) {
         val arg = args[i]
         if (arg.startsWith("--")) {
-            val key = arg.removePrefix("--")
-            val valStr = if (i + 1 < args.size && !args[i + 1].startsWith("--")) args[++i] else "true"
+            val raw = arg.removePrefix("--")
+            val eqIdx = raw.indexOf('=')
+            val key: String
+            val valStr: String
+            if (eqIdx > 0) {
+                key = raw.substring(0, eqIdx)
+                valStr = raw.substring(eqIdx + 1)
+            } else if (raw in BOOLEAN_FLAGS) {
+                key = raw
+                valStr = "true"
+            } else {
+                key = raw
+                valStr = if (i + 1 < args.size && !args[i + 1].startsWith("--")) args[++i] else "true"
+            }
             flags[key] = valStr
             multi.getOrPut(key) { mutableListOf() }.add(valStr)
         } else {

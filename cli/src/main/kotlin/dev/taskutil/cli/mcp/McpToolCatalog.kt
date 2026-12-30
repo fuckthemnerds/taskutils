@@ -12,8 +12,9 @@ import kotlinx.serialization.json.putJsonObject
 object McpToolCatalog {
 
     private data class PropSpec(
-        val type: String,
-        val description: String
+        val type: String?,
+        val description: String,
+        val itemsType: String? = null
     )
 
     fun toolDefinitions(): JsonArray = buildJsonArray {
@@ -46,7 +47,7 @@ object McpToolCatalog {
             "file" to s("Alias of inlineFile")
         )))
         add(tool("bulk_add_tasks", "Create many tasks in one call (best-effort per item).", mapOf(
-            "items" to arr("Array of add_task argument objects")
+            "items" to arr("Array of add_task argument objects", itemsType = "object")
         ), listOf("items")))
 
         // 3-5: read
@@ -197,7 +198,7 @@ object McpToolCatalog {
         add(tool("patch_note_frontmatter", "Set/remove one frontmatter key, digest-guarded.", mapOf(
             "path" to s("Vault-relative note path"),
             "key" to s("Frontmatter key"),
-            "value" to s("Value (JSON or string)"),
+            "value" to any("Value (JSON string, number, boolean, or array)"),
             "remove" to b("Remove key instead of setting"),
             "expected_digest" to s("content_digest from read_note"),
             "dry_run" to b("Preview without writing")
@@ -305,7 +306,7 @@ object McpToolCatalog {
             "space_id" to s("Space id or slug"),
             "filter_id" to s("Quick filter id"),
             "name" to s("Chip label"),
-            "conditions" to arr("Filter conditions")
+            "conditions" to arr("Filter conditions", itemsType = "object")
         ), listOf("space_id", "filter_id", "name")))
         add(tool("move_quick_filter", "Reorder a quick filter chip within a space.", mapOf(
             "space_id" to s("Space id or slug"),
@@ -357,8 +358,9 @@ object McpToolCatalog {
     private fun s(desc: String) = PropSpec("string", desc)
     private fun b(desc: String) = PropSpec("boolean", desc)
     private fun i(desc: String) = PropSpec("integer", desc)
-    private fun arr(desc: String) = PropSpec("array", desc)
+    private fun arr(desc: String, itemsType: String = "string") = PropSpec("array", desc, itemsType = itemsType)
     private fun obj(desc: String) = PropSpec("object", desc)
+    private fun any(desc: String) = PropSpec(null, desc)
 
     private fun tool(
         name: String,
@@ -373,7 +375,10 @@ object McpToolCatalog {
             putJsonObject("properties") {
                 for ((k, spec) in props) {
                     putJsonObject(k) {
-                        put("type", spec.type)
+                        spec.type?.let { put("type", it) }
+                        if (spec.itemsType != null) {
+                            putJsonObject("items") { put("type", spec.itemsType) }
+                        }
                         put("description", spec.description)
                     }
                 }

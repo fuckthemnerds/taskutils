@@ -6,6 +6,7 @@ import dev.taskutil.core.config.FilterGroup
 import dev.taskutil.core.config.QuickFilterGroup
 import dev.taskutil.core.config.SpaceDefinition
 import dev.taskutil.core.config.SpaceSection
+import dev.taskutil.core.config.VaultConfigManager
 import dev.taskutil.core.config.VaultSettingsCodec
 import dev.taskutil.core.model.ErrorCode
 import dev.taskutil.core.model.KanbanGroupBy
@@ -117,7 +118,7 @@ class McpServer(
                 }
                 putJsonObject("serverInfo") {
                     put("name", "taskutil")
-                    put("version", "3.1.2")
+                    put("version", VaultConfigManager.APP_VERSION)
                 }
             }
 
@@ -581,18 +582,10 @@ class McpServer(
 
             "move_space" -> {
                 val id = args.requireStr("id")
-                val before = args.str("before")
-                val after = args.str("after")
                 val spaces = service.getSpace(null).toMutableList()
                 val idx = spaces.indexOfFirst { it.id == id || it.slug == id }
                 if (idx < 0) throw TaskUtilException(ErrorCode.NOT_FOUND, "Space not found: $id")
-                val item = spaces.removeAt(idx)
-                val targetIdx = when {
-                    before != null -> spaces.indexOfFirst { it.id == before || it.slug == before }.takeIf { it >= 0 } ?: spaces.size
-                    after != null -> spaces.indexOfFirst { it.id == after || it.slug == after }.takeIf { it >= 0 }?.plus(1) ?: spaces.size
-                    else -> spaces.size
-                }
-                spaces.add(targetIdx.coerceIn(0, spaces.size), item)
+                reorderItem(spaces, idx, args.str("before"), args.str("after")) { sp, ref -> sp.id == ref || sp.slug == ref }
                 spaces.forEachIndexed { i, sp -> service.setSpace(sp.copy(displayOrder = i)) }
                 json.encodeToString(spaces.mapIndexed { i, sp -> sp.copy(displayOrder = i) })
             }
@@ -629,15 +622,7 @@ class McpServer(
                 val secs = sp.sections.toMutableList()
                 val idx = secs.indexOfFirst { it.id == secId }
                 if (idx < 0) throw TaskUtilException(ErrorCode.NOT_FOUND, "Section not found: $secId")
-                val item = secs.removeAt(idx)
-                val before = args.str("before")
-                val after = args.str("after")
-                val targetIdx = when {
-                    before != null -> secs.indexOfFirst { it.id == before }.takeIf { it >= 0 } ?: secs.size
-                    after != null -> secs.indexOfFirst { it.id == after }.takeIf { it >= 0 }?.plus(1) ?: secs.size
-                    else -> secs.size
-                }
-                secs.add(targetIdx.coerceIn(0, secs.size), item)
+                reorderItem(secs, idx, args.str("before"), args.str("after")) { s, ref -> s.id == ref }
                 json.encodeToString(service.setSpace(sp.copy(sections = secs)))
             }
 
@@ -677,15 +662,7 @@ class McpServer(
                 val list = sp.quickFilterGroups.toMutableList()
                 val idx = list.indexOfFirst { it.id == qfId }
                 if (idx < 0) throw TaskUtilException(ErrorCode.NOT_FOUND, "Quick filter not found: $qfId")
-                val item = list.removeAt(idx)
-                val before = args.str("before")
-                val after = args.str("after")
-                val targetIdx = when {
-                    before != null -> list.indexOfFirst { it.id == before }.takeIf { it >= 0 } ?: list.size
-                    after != null -> list.indexOfFirst { it.id == after }.takeIf { it >= 0 }?.plus(1) ?: list.size
-                    else -> list.size
-                }
-                list.add(targetIdx.coerceIn(0, list.size), item)
+                reorderItem(list, idx, args.str("before"), args.str("after")) { qf, ref -> qf.id == ref }
                 json.encodeToString(service.setSpace(sp.copy(quickFilterGroups = list)))
             }
 
@@ -806,6 +783,22 @@ class McpServer(
             setId = args.str("set_id"),
             ifHash = args.str("if_hash")
         )
+    }
+
+    private fun <T> reorderItem(
+        list: MutableList<T>,
+        fromIdx: Int,
+        before: String?,
+        after: String?,
+        matches: (T, String) -> Boolean
+    ) {
+        val item = list.removeAt(fromIdx)
+        val targetIdx = when {
+            before != null -> list.indexOfFirst { matches(it, before) }.takeIf { it >= 0 } ?: list.size
+            after != null -> list.indexOfFirst { matches(it, after) }.takeIf { it >= 0 }?.plus(1) ?: list.size
+            else -> list.size
+        }
+        list.add(targetIdx.coerceIn(0, list.size), item)
     }
 
     private fun taskJson(task: TaskItem): JsonObject {
