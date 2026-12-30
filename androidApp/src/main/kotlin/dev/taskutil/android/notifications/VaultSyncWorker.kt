@@ -3,10 +3,9 @@ package dev.taskutil.android.notifications
 import android.content.Context
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
-import dev.taskutil.android.calendar.CalendarSyncManager
 import dev.taskutil.android.storage.AndroidVaultStorageFactory
+import dev.taskutil.android.storage.AndroidVaultSyncHelper
 import dev.taskutil.android.storage.VaultPreferences
-import dev.taskutil.android.widget.TaskUtilWidgetProvider
 import dev.taskutil.core.model.SmartView
 import dev.taskutil.core.model.TaskFilter
 import dev.taskutil.core.service.TaskQueryEngine
@@ -25,25 +24,9 @@ class VaultSyncWorker(
         val storage = AndroidVaultStorageFactory.create(applicationContext, prefs) ?: return Result.success()
 
         val service = VaultTaskService(storage)
-        var snapshot = runCatching { service.refresh() }.getOrElse { return Result.retry() }
+        val refreshed = runCatching { service.refresh() }.getOrElse { return Result.retry() }
+        val snapshot = AndroidVaultSyncHelper.syncAfterBackgroundChange(applicationContext, prefs, service, refreshed)
 
-        if (prefs.calendarSyncEnabled &&
-            prefs.selectedCalendarId != null &&
-            CalendarSyncManager.hasCalendarPermissions(applicationContext)
-        ) {
-            val report = CalendarSyncManager.syncWithVault(
-                context = applicationContext,
-                tasks = snapshot.tasks,
-                calendarId = prefs.selectedCalendarId,
-                removeCompleted = prefs.removeCompletedFromCalendar,
-                service = service
-            )
-            if (report.pulledToVault > 0) {
-                snapshot = runCatching { service.refresh() }.getOrElse { snapshot }
-            }
-        }
-
-        ReminderScheduler.scheduleAll(applicationContext, snapshot.tasks, prefs.notificationsEnabled)
         ReminderScheduler.scheduleDailyBriefing(
             context = applicationContext,
             enabled = prefs.dailyBriefingEnabled,
@@ -51,7 +34,6 @@ class VaultSyncWorker(
             hour = prefs.dailyBriefingHour,
             minute = prefs.dailyBriefingMinute
         )
-        TaskUtilWidgetProvider.refreshAllWidgets(applicationContext)
 
         if (prefs.notificationsEnabled && prefs.dailyBriefingEnabled) {
             val now = LocalDateTime.now()

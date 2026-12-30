@@ -113,7 +113,8 @@ class WidgetConfigActivity : ComponentActivity() {
                                                 TaskUtilWidgetProvider.updateWidget(
                                                     this@WidgetConfigActivity,
                                                     mgr,
-                                                    appWidgetId
+                                                    appWidgetId,
+                                                    slug
                                                 )
                                                 TaskUtilWidgetProvider.refreshAllWidgets(this@WidgetConfigActivity)
                                                 val result = Intent().putExtra(

@@ -11,20 +11,31 @@ import android.widget.RemoteViews
 import dev.taskutil.android.MainActivity
 import dev.taskutil.android.R
 import dev.taskutil.android.ShareReceiverActivity
-import dev.taskutil.android.calendar.CalendarSyncManager
 import dev.taskutil.android.storage.AndroidVaultStorageFactory
+import dev.taskutil.android.storage.AndroidVaultSyncHelper
 import dev.taskutil.android.storage.VaultPreferences
 import dev.taskutil.core.service.VaultTaskService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 
 class TaskUtilWidgetProvider : AppWidgetProvider() {
 
     override fun onUpdate(context: Context, appWidgetManager: AppWidgetManager, appWidgetIds: IntArray) {
-        for (widgetId in appWidgetIds) {
-            updateWidget(context, appWidgetManager, widgetId)
+        val pendingResult = goAsync()
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                val prefs = VaultPreferences(context)
+                for (widgetId in appWidgetIds) {
+                    val slug = prefs.getWidgetSpaceSlug(widgetId)
+                    withContext(Dispatchers.Main) {
+                        updateWidget(context, appWidgetManager, widgetId, slug)
+                    }
+                }
+            } finally {
+                pendingResult.finish()
+            }
         }
     }
 
@@ -55,22 +66,11 @@ class TaskUtilWidgetProvider : AppWidgetProvider() {
                             if (storage != null) {
                                 val service = VaultTaskService(storage)
                                 runCatching { service.completeTask(taskId) }
-                                val snap = runCatching { service.refresh() }.getOrNull()
-                                if (snap != null &&
-                                    prefs.calendarSyncEnabled &&
-                                    prefs.selectedCalendarId != null &&
-                                    CalendarSyncManager.hasCalendarPermissions(context)
-                                ) {
-                                    CalendarSyncManager.syncWithVault(
-                                        context = context,
-                                        tasks = snap.tasks,
-                                        calendarId = prefs.selectedCalendarId,
-                                        removeCompleted = prefs.removeCompletedFromCalendar,
-                                        service = service
-                                    )
-                                }
+                                val snap = service.getSnapshot()
+                                AndroidVaultSyncHelper.syncAfterBackgroundChange(context, prefs, service, snap)
+                            } else {
+                                refreshAllWidgets(context)
                             }
-                            refreshAllWidgets(context)
                         } finally {
                             pendingResult.finish()
                         }
@@ -78,7 +78,7 @@ class TaskUtilWidgetProvider : AppWidgetProvider() {
                 } else {
                     val openIntent = Intent(
                         Intent.ACTION_VIEW,
-                        Uri.parse("taskutil:///task/$taskId"),
+                        Uri.parse("taskutil:///task/${Uri.encode(taskId)}"),
                         context,
                         MainActivity::class.java
                     ).apply {
@@ -96,9 +96,7 @@ class TaskUtilWidgetProvider : AppWidgetProvider() {
         const val EXTRA_WIDGET_CLICK_TYPE = "extra_widget_click_type"
         const val EXTRA_TASK_ID = "extra_widget_task_id"
 
-        fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, widgetId: Int) {
-            val prefs = VaultPreferences(context)
-            val slug = runBlocking(Dispatchers.IO) { prefs.getWidgetSpaceSlug(widgetId) }
+        fun updateWidget(context: Context, appWidgetManager: AppWidgetManager, widgetId: Int, slug: String) {
             val title = when {
                 slug.startsWith("project:") -> slug.removePrefix("project:")
                 slug == "__all__" -> "All Tasks"
@@ -172,8 +170,14 @@ class TaskUtilWidgetProvider : AppWidgetProvider() {
             if (ids.isEmpty()) return
             @Suppress("DEPRECATION")
             manager.notifyAppWidgetViewDataChanged(ids, R.id.widget_task_list)
-            for (id in ids) {
-                updateWidget(context, manager, id)
+            CoroutineScope(Dispatchers.IO).launch {
+                val prefs = VaultPreferences(context)
+                for (id in ids) {
+                    val slug = prefs.getWidgetSpaceSlug(id)
+                    withContext(Dispatchers.Main) {
+                        updateWidget(context, manager, id, slug)
+                    }
+                }
             }
         }
     }

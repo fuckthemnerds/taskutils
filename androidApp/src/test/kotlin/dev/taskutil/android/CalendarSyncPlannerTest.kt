@@ -169,4 +169,48 @@ class CalendarSyncPlannerTest {
         )
         assertTrue(deleteActions.single() is CalendarSyncAction.DeleteEvent)
     }
+
+    @Test
+    fun `timed task with null duration does not trigger pull when calendar defaults to 60 minutes`() {
+        val task = TaskItem(
+            id = "t1",
+            stableId = "t-1",
+            title = "Standup",
+            status = TaskStatus.TODO,
+            scheduledDate = "2026-12-15",
+            scheduledTime = "09:00",
+            durationMinutes = null,
+            source = TaskSource.YamlFile("Tasks/Standup.md")
+        )
+        val records = mapOf(
+            "t-1" to CalendarSyncRecord(
+                taskKey = "t-1",
+                eventId = 401L,
+                calendarId = 1L,
+                syncedDate = "2026-12-15",
+                syncedTime = "09:00",
+                syncedDurationMinutes = CalendarSyncPlanner.effectiveDuration("09:00", null),
+                syncedTitle = "Standup"
+            )
+        )
+        val remote = mapOf(
+            401L to CalendarRemoteEvent(
+                eventId = 401L,
+                taskKey = "t-1",
+                title = "Standup",
+                date = "2026-12-15",
+                time = "09:00",
+                durationMinutes = 60,
+                allDay = false
+            )
+        )
+
+        val actions = CalendarSyncPlanner.computeActions(
+            tasks = listOf(task),
+            existingRecords = records,
+            remoteEventsById = remote,
+            removeCompleted = false
+        )
+        assertTrue(actions.isEmpty())
+    }
 }

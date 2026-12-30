@@ -82,7 +82,7 @@
 
         <receiver
             android:name=".widget.TaskUtilWidgetProvider"
-            android:exported="false"
+            android:exported="true"
             android:label="@string/widget_tasks_label">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

@@ -4,10 +4,9 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import androidx.core.app.NotificationManagerCompat
-import dev.taskutil.android.calendar.CalendarSyncManager
 import dev.taskutil.android.storage.AndroidVaultStorageFactory
+import dev.taskutil.android.storage.AndroidVaultSyncHelper
 import dev.taskutil.android.storage.VaultPreferences
-import dev.taskutil.android.widget.TaskUtilWidgetProvider
 import dev.taskutil.core.service.VaultTaskService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -35,21 +34,8 @@ class NotificationActionReceiver : BroadcastReceiver() {
                         if (storage != null) {
                             val service = VaultTaskService(storage)
                             runCatching { service.completeTask(taskId) }
-                            val snap = runCatching { service.refresh() }.getOrNull()
-                            if (snap != null &&
-                                prefs.calendarSyncEnabled &&
-                                prefs.selectedCalendarId != null &&
-                                CalendarSyncManager.hasCalendarPermissions(context)
-                            ) {
-                                CalendarSyncManager.syncWithVault(
-                                    context = context,
-                                    tasks = snap.tasks,
-                                    calendarId = prefs.selectedCalendarId,
-                                    removeCompleted = prefs.removeCompletedFromCalendar,
-                                    service = service
-                                )
-                            }
-                            TaskUtilWidgetProvider.refreshAllWidgets(context)
+                            val snap = service.getSnapshot()
+                            AndroidVaultSyncHelper.syncAfterBackgroundChange(context, prefs, service, snap)
                         }
                         NotificationManagerCompat.from(context).cancel(notifId)
                     } finally {

@@ -10,6 +10,7 @@ import dev.taskutil.android.calendar.CalendarSyncManager
 import dev.taskutil.android.notifications.NotificationHelper
 import dev.taskutil.android.notifications.ReminderScheduler
 import dev.taskutil.android.storage.AndroidVaultStorageFactory
+import dev.taskutil.android.storage.AndroidVaultSyncHelper
 import dev.taskutil.android.storage.AppPreferencesState
 import dev.taskutil.android.storage.VaultPreferences
 import dev.taskutil.android.storage.VaultSnapshotCache
@@ -164,9 +165,8 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun computeSignature(prefState: AppPreferencesState): String {
-        return "${prefState.vaultTreeUri}|${prefState.vaultDirectPath}|${prefState.preferDirectFileAccess}|${AndroidVaultStorageFactory.hasAllFilesAccess()}"
-    }
+    private fun computeSignature(prefState: AppPreferencesState): String =
+        AndroidVaultSyncHelper.computeStorageSignature(prefState)
 
     @Synchronized
     private fun ensureService(prefState: AppPreferencesState = _uiState.value.preferences): VaultTaskService? {
@@ -531,7 +531,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun setSearchQuery(query: String) {
-        _uiState.update { recomputeDerived(it.copy(searchQuery = query)) }
+        _uiState.update { recomputeDerived(it.copy(searchQuery = query), recomputeCatalogs = false) }
     }
 
     fun setIncludeCompleted(include: Boolean) {
@@ -605,10 +605,11 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 val snap = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
-                    for (id in ids) {
-                        runCatching { service.completeTask(id) }
+                    service.bulkExecute(ids = ids, query = null, deferRefresh = true) { t ->
+                        val c = service.completeTaskDetailed(t.id, deferRefresh = true)
+                        dev.taskutil.core.service.BulkOutcomeItem(id = c.task.stableId ?: c.task.id, ok = true, task = c.task)
                     }
-                    service.refresh()
+                    service.getSnapshot()
                 }
                 afterVaultMutation(snap)
                 _uiState.update { it.copy(selectedTaskIds = emptySet()) }
@@ -625,10 +626,11 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 val snap = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
-                    for (id in ids) {
-                        runCatching { service.updateTask(id, mutation) }
+                    service.bulkExecute(ids = ids, query = null, deferRefresh = true) { t ->
+                        val u = service.updateTask(t.id, mutation, deferRefresh = true)
+                        dev.taskutil.core.service.BulkOutcomeItem(id = u.stableId ?: u.id, ok = true, task = u)
                     }
-                    service.refresh()
+                    service.getSnapshot()
                 }
                 afterVaultMutation(snap)
                 _uiState.update { it.copy(selectedTaskIds = emptySet()) }
@@ -645,10 +647,11 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
             runCatching {
                 val snap = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
-                    for (id in ids) {
-                        runCatching { service.deleteTask(id) }
+                    service.bulkExecute(ids = ids, query = null, requireAcknowledgeTrue = false, deferRefresh = true) { t ->
+                        val ok = service.deleteTask(t.id, deferRefresh = true)
+                        dev.taskutil.core.service.BulkOutcomeItem(id = t.stableId ?: t.id, ok = ok)
                     }
-                    service.refresh()
+                    service.getSnapshot()
                 }
                 afterVaultMutation(snap)
                 _uiState.update { it.copy(selectedTaskIds = emptySet()) }
@@ -664,7 +667,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
                 val snap = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
                     service.setSpace(space)
-                    service.refresh()
+                    service.getSnapshot()
                 }
                 afterVaultMutation(snap)
                 _uiState.update { it.copy(editingSpace = null, showNewSpaceSheet = false, selectedSpaceId = space.slug) }
@@ -680,7 +683,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
                 val snap = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
                     service.deleteSpace(slugOrId)
-                    service.refresh()
+                    service.getSnapshot()
                 }
                 afterVaultMutation(snap)
                 if (_uiState.value.selectedSpaceId == slugOrId) {
@@ -699,7 +702,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
                 val (created, snapshot) = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
                     val c = service.createTask(request.copy(spaceId = activeSpace?.slug))
-                    c to service.refresh()
+                    c to service.getSnapshot()
                 }
                 afterVaultMutation(snapshot, created.id)
                 _uiState.update { it.copy(showQuickCapture = false, quickCaptureInitialText = "") }
@@ -723,7 +726,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
                 val snapshot = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
                     service.createTask(req)
-                    service.refresh()
+                    service.getSnapshot()
                 }
                 afterVaultMutation(snapshot)
             }.onFailure { e ->
@@ -738,7 +741,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
                 val (updated, snapshot) = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
                     val u = service.updateTask(taskId, mutation)
-                    u to service.refresh()
+                    u to service.getSnapshot()
                 }
                 afterVaultMutation(snapshot, updated.id)
                 _uiState.update { it.copy(editingTask = null) }
@@ -754,7 +757,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
                 val (converted, snapshot) = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
                     val conv = service.convertTask(taskId)
-                    conv to service.refresh()
+                    conv to service.getSnapshot()
                 }
                 afterVaultMutation(snapshot)
                 _uiState.update {
@@ -775,7 +778,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
                 val snapshot = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
                     service.archiveTask(taskId)
-                    service.refresh()
+                    service.getSnapshot()
                 }
                 afterVaultMutation(snapshot)
                 _uiState.update { it.copy(editingTask = null) }
@@ -801,7 +804,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
                     } else {
                         service.updateTask(task.id, TaskMutation(status = newStatus))
                     }
-                    service.refresh()
+                    service.getSnapshot()
                 }
                 afterVaultMutation(snapshot)
             }.onFailure { e ->
@@ -821,7 +824,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
                 val snapshot = withContext(Dispatchers.IO) {
                     val service = ensureService() ?: error("Vault not connected")
                     service.deleteTask(taskId)
-                    service.refresh()
+                    service.getSnapshot()
                 }
                 ReminderScheduler.cancelForTask(getApplication(), taskId)
                 afterVaultMutation(snapshot)
@@ -1006,19 +1009,19 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
         when {
             first == "quick-add" -> openQuickCapture(true, uri.getQueryParameter("text").orEmpty())
             first == "new-task" -> {
-                val title = uri.getQueryParameter("title").orEmpty()
-                if (title.isBlank()) {
-                    openQuickCapture(true)
-                } else {
-                    val base = QuickCaptureParser.parse(title)
-                    val req = base.copy(
-                        dueDate = uri.getQueryParameter("dueDate") ?: base.dueDate,
-                        scheduledDate = uri.getQueryParameter("scheduledDate") ?: base.scheduledDate,
-                        startDate = uri.getQueryParameter("startDate") ?: base.startDate,
-                        project = uri.getQueryParameter("project") ?: base.project
-                    )
-                    createTask(req)
-                }
+                val title = uri.getQueryParameter("title")?.trim().orEmpty()
+                val due = uri.getQueryParameter("dueDate")?.trim()?.takeIf { it.isNotEmpty() }
+                val sched = uri.getQueryParameter("scheduledDate")?.trim()?.takeIf { it.isNotEmpty() }
+                val start = uri.getQueryParameter("startDate")?.trim()?.takeIf { it.isNotEmpty() }
+                val proj = uri.getQueryParameter("project")?.trim()?.takeIf { it.isNotEmpty() }
+                val prefill = buildList {
+                    if (title.isNotEmpty()) add(title)
+                    if (due != null) add("@$due")
+                    if (sched != null) add("~$sched")
+                    if (start != null) add("start:$start")
+                    if (proj != null) add("[[$proj]]")
+                }.joinToString(" ")
+                openQuickCapture(true, prefill)
             }
             first == "space" && !second.isNullOrBlank() -> openSpaceInTasks(second)
             first == "today" -> openSpaceInTasks("today")
@@ -1047,7 +1050,7 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
-    private fun recomputeDerived(state: TaskUtilUiState): TaskUtilUiState {
+    private fun recomputeDerived(state: TaskUtilUiState, recomputeCatalogs: Boolean = true): TaskUtilUiState {
         val space = state.spaces.firstOrNull { it.slug == state.selectedSpaceId || it.id == state.selectedSpaceId }
         val baseTasks = if (space != null && state.selectedSpaceId != "__all__") {
             SpaceEvaluator.evaluate(space, state.allTasks, state.activeQuickFilterIds)
@@ -1100,21 +1103,23 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
             ascending = space?.primaryTaskSection?.groupSortAscending
         )
 
-        val kanban = TaskQueryEngine.buildKanban(
-            tasks = state.allTasks,
-            projects = state.projects,
-            groupBy = state.kanbanGroupBy,
-            projectFilter = state.selectedProject,
-            includeCompleted = true
-        )
+        val kanban = if (recomputeCatalogs) {
+            TaskQueryEngine.buildKanban(
+                tasks = state.allTasks,
+                projects = state.projects,
+                groupBy = state.kanbanGroupBy,
+                projectFilter = state.selectedProject,
+                includeCompleted = true
+            )
+        } else state.kanbanColumns
 
         return state.copy(
             filteredTasks = finalFiltered,
             taskSections = sections,
             kanbanColumns = kanban,
-            projectSummaries = TaskQueryEngine.summarizeProjects(state.allTasks, state.projects),
-            tagSummaries = TaskQueryEngine.summarizeTags(state.allTasks),
-            contextSummaries = TaskQueryEngine.summarizeContexts(state.allTasks),
+            projectSummaries = if (recomputeCatalogs) TaskQueryEngine.summarizeProjects(state.allTasks, state.projects) else state.projectSummaries,
+            tagSummaries = if (recomputeCatalogs) TaskQueryEngine.summarizeTags(state.allTasks) else state.tagSummaries,
+            contextSummaries = if (recomputeCatalogs) TaskQueryEngine.summarizeContexts(state.allTasks) else state.contextSummaries,
             queryParseError = dslError
         )
     }

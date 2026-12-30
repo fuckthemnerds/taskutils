@@ -140,6 +140,10 @@ object CalendarSyncPlanner {
         return if (task.status == TaskStatus.DONE) "✓ ${task.title}" else task.title
     }
 
+    fun effectiveDuration(time: String?, durationMinutes: Int?): Int? {
+        return if (time != null) (durationMinutes ?: 60) else null
+    }
+
     fun computeActions(
         tasks: List<TaskItem>,
         existingRecords: Map<String, CalendarSyncRecord>,
@@ -172,14 +176,18 @@ object CalendarSyncPlanner {
             val schedule = sched!!
             val mappedRemote = record?.let { remoteEventsById[it.eventId] } ?: remoteByTaskKey[key]
             if (mappedRemote != null) {
+                val recordEffDuration = effectiveDuration(record?.syncedTime, record?.syncedDurationMinutes)
+                val schedEffDuration = effectiveDuration(schedule.time, schedule.durationMinutes)
+                val remoteEffDuration = effectiveDuration(mappedRemote.time, mappedRemote.durationMinutes)
+
                 val remoteChanged = mappedRemote.date != record?.syncedDate ||
                     mappedRemote.time != record.syncedTime ||
-                    (mappedRemote.time != null && mappedRemote.durationMinutes != record.syncedDurationMinutes)
+                    (mappedRemote.time != null && remoteEffDuration != recordEffDuration)
 
                 val taskUnchangedSinceSync = record != null &&
                     schedule.date == record.syncedDate &&
                     schedule.time == record.syncedTime &&
-                    (schedule.time == null || schedule.durationMinutes == record.syncedDurationMinutes)
+                    (schedule.time == null || schedEffDuration == recordEffDuration)
 
                 if (record != null && remoteChanged && taskUnchangedSinceSync) {
                     actions.add(
@@ -198,7 +206,7 @@ object CalendarSyncPlanner {
                     val needsUpdate = mappedRemote.title != expectedTitle ||
                         mappedRemote.date != schedule.date ||
                         mappedRemote.time != schedule.time ||
-                        (schedule.time != null && mappedRemote.durationMinutes != (schedule.durationMinutes ?: 60)) ||
+                        (schedule.time != null && mappedRemote.durationMinutes != schedEffDuration) ||
                         record?.eventId != mappedRemote.eventId
 
                     if (needsUpdate) {
@@ -338,7 +346,7 @@ object CalendarSyncManager {
                             calendarId = calendarId,
                             syncedDate = action.date,
                             syncedTime = action.time,
-                            syncedDurationMinutes = action.durationMinutes,
+                            syncedDurationMinutes = CalendarSyncPlanner.effectiveDuration(action.time, action.durationMinutes),
                             syncedTitle = CalendarSyncPlanner.expectedEventTitle(action.task),
                             syncedCompleted = action.task.status == TaskStatus.DONE
                         )
@@ -353,7 +361,7 @@ object CalendarSyncManager {
                         calendarId = calendarId,
                         syncedDate = action.date,
                         syncedTime = action.time,
-                        syncedDurationMinutes = action.durationMinutes,
+                        syncedDurationMinutes = CalendarSyncPlanner.effectiveDuration(action.time, action.durationMinutes),
                         syncedTitle = CalendarSyncPlanner.expectedEventTitle(action.task),
                         syncedCompleted = action.task.status == TaskStatus.DONE
                     )

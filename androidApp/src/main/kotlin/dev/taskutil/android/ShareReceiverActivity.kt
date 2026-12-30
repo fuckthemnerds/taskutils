@@ -14,17 +14,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import dev.taskutil.android.calendar.CalendarSyncManager
-import dev.taskutil.android.notifications.ReminderScheduler
 import dev.taskutil.android.storage.AndroidVaultStorageFactory
+import dev.taskutil.android.storage.AndroidVaultSyncHelper
 import dev.taskutil.android.storage.AppPreferencesState
 import dev.taskutil.android.storage.VaultPreferences
+import dev.taskutil.android.storage.VaultSnapshotCache
 import dev.taskutil.android.ui.QuickCaptureSheet
 import dev.taskutil.android.ui.TaskUtilTheme
-import dev.taskutil.android.widget.TaskUtilWidgetProvider
 import dev.taskutil.core.model.ProjectItem
 import dev.taskutil.core.service.VaultTaskService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class ShareReceiverActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -47,6 +48,7 @@ class ShareReceiverActivity : ComponentActivity() {
             TaskUtilTheme {
                 var prefsState by remember { mutableStateOf(AppPreferencesState()) }
                 var projects by remember { mutableStateOf<List<ProjectItem>>(emptyList()) }
+                var taskService by remember { mutableStateOf<VaultTaskService?>(null) }
                 var loaded by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
 
@@ -64,7 +66,12 @@ class ShareReceiverActivity : ComponentActivity() {
                         return@LaunchedEffect
                     }
                     val service = VaultTaskService(storage)
-                    projects = runCatching { service.refresh().projects }.getOrElse { emptyList() }
+                    taskService = service
+                    val sig = AndroidVaultSyncHelper.computeStorageSignature(prefs)
+                    val cached = withContext(Dispatchers.IO) {
+                        VaultSnapshotCache.load(this@ShareReceiverActivity, sig)
+                    }
+                    projects = cached?.projects ?: runCatching { service.refresh().projects }.getOrElse { emptyList() }
                     loaded = true
                 }
 
@@ -78,30 +85,18 @@ class ShareReceiverActivity : ComponentActivity() {
                             onDismiss = { finish() },
                             onCreate = { req ->
                                 scope.launch {
-                                    val storage = AndroidVaultStorageFactory.create(this@ShareReceiverActivity, prefsState)
-                                    if (storage != null) {
-                                        val service = VaultTaskService(storage)
+                                    val service = taskService
+                                    if (service != null) {
                                         runCatching {
-                                            service.createTask(req)
-                                            val snap = service.refresh()
-                                            ReminderScheduler.scheduleAll(
+                                            val created = service.createTask(req)
+                                            val snap = service.getSnapshot()
+                                            AndroidVaultSyncHelper.syncAfterBackgroundChange(
                                                 this@ShareReceiverActivity,
-                                                snap.tasks,
-                                                prefsState.notificationsEnabled
+                                                prefsState,
+                                                service,
+                                                snap,
+                                                created.id
                                             )
-                                            if (prefsState.calendarSyncEnabled &&
-                                                prefsState.selectedCalendarId != null &&
-                                                CalendarSyncManager.hasCalendarPermissions(this@ShareReceiverActivity)
-                                            ) {
-                                                CalendarSyncManager.syncWithVault(
-                                                    context = this@ShareReceiverActivity,
-                                                    tasks = snap.tasks,
-                                                    calendarId = prefsState.selectedCalendarId!!,
-                                                    removeCompleted = prefsState.removeCompletedFromCalendar,
-                                                    service = service
-                                                )
-                                            }
-                                            TaskUtilWidgetProvider.refreshAllWidgets(this@ShareReceiverActivity)
                                             Toast.makeText(
                                                 this@ShareReceiverActivity,
                                                 "Task added to TaskUtil",
