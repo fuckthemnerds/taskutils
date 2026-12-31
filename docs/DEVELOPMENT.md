@@ -178,6 +178,19 @@ Releases are built locally (there is no CI):
    env vars, and retries up to 3 times (cold Gradle/Maven downloads
    occasionally hit HTTP 429).
 
+   For a quick signed APK to test on your phone without the production
+   keystore, use:
+
+   ```bash
+   scripts/build-test-apk.sh
+   ```
+
+   This builds the `staging` variant (R8/minification enabled like `release`,
+   signed with the local debug keystore, `applicationId` suffix `.test`, app
+   label `TaskUtil Test`) so it installs side-by-side with the production app,
+   verifies the signature with `apksigner`, and writes
+   `release-out/tasks-v<version>-test-android.apk`.
+
 3. **Publish manually:** commit `nix/release.json`, push, tag `v<version>`,
    create the GitHub Release for the tag, and upload `release-out/*` as
    assets. Once the tarball is published, the Nix default package flips to
