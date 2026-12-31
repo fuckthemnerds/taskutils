@@ -11,14 +11,20 @@ import dev.taskutil.core.model.SmartView
 import dev.taskutil.core.model.TaskFilter
 import dev.taskutil.core.model.TaskStatus
 import dev.taskutil.core.storage.NioVaultStorageAdapter
+import dev.taskutil.core.storage.VaultFileEntry
+import dev.taskutil.core.storage.VaultStorageAdapter
 import kotlinx.coroutines.runBlocking
 import org.junit.jupiter.api.io.TempDir
+import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.attribute.FileTime
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
@@ -184,5 +190,133 @@ class VaultTaskServiceTest {
             }
         }.exceptionOrNull() as? TaskUtilException
         assertEquals(ErrorCode.AMBIGUOUS_ID, amb?.code)
+    }
+
+    private class FailingVaultStorageAdapter(
+        private val delegate: VaultStorageAdapter
+    ) : VaultStorageAdapter {
+        var failWritePredicate: (String) -> Boolean = { false }
+        var failDeletePredicate: (String) -> Boolean = { false }
+        val readCounts = mutableMapOf<String, Int>()
+
+        override suspend fun listMarkdownFiles(): List<VaultFileEntry> = delegate.listMarkdownFiles()
+
+        override suspend fun listFiles(relativeFolder: String, recursive: Boolean): List<VaultFileEntry> =
+            delegate.listFiles(relativeFolder, recursive)
+
+        override suspend fun readText(relativePath: String): String? {
+            val norm = relativePath.replace('\\', '/')
+            readCounts[norm] = (readCounts[norm] ?: 0) + 1
+            return delegate.readText(relativePath)
+        }
+
+        override suspend fun writeText(relativePath: String, content: String) {
+            if (failWritePredicate(relativePath.replace('\\', '/'))) {
+                throw IOException("Injected write failure for $relativePath")
+            }
+            delegate.writeText(relativePath, content)
+        }
+
+        override suspend fun delete(relativePath: String): Boolean {
+            if (failDeletePredicate(relativePath.replace('\\', '/'))) {
+                throw IOException("Injected delete failure for $relativePath")
+            }
+            return delegate.delete(relativePath)
+        }
+    }
+
+    @Test
+    fun `inline move writes destination before deleting source and preserves task on failure`() = runBlocking {
+        Files.writeString(tempDir.resolve("Source.md"), "- [ ] Move safely\n")
+        val failing = FailingVaultStorageAdapter(NioVaultStorageAdapter(tempDir))
+        val service = VaultTaskService(failing)
+        val task = service.listTasks().single()
+
+        // Destination write fails -> source must stay untouched.
+        failing.failWritePredicate = { it == "Dest.md" }
+        assertFailsWith<IOException> { service.moveTask(task.id, "Dest.md") }
+        assertTrue(Files.readString(tempDir.resolve("Source.md")).contains("Move safely"))
+        assertFalse(Files.exists(tempDir.resolve("Dest.md")))
+
+        // Source write fails after destination write -> task exists in destination and is not lost.
+        failing.failWritePredicate = { it == "Source.md" }
+        assertFailsWith<IOException> { service.moveTask(task.id, "Dest.md") }
+        assertTrue(Files.readString(tempDir.resolve("Dest.md")).contains("Move safely"))
+        assertTrue(Files.readString(tempDir.resolve("Source.md")).contains("Move safely"))
+    }
+
+    @Test
+    fun `inline archive writes archive before deleting source and preserves task on failure`() = runBlocking {
+        Files.writeString(tempDir.resolve("Inbox.md"), "- [ ] Archive safely\n")
+        val failing = FailingVaultStorageAdapter(NioVaultStorageAdapter(tempDir))
+        val service = VaultTaskService(failing)
+        val archiveFile = service.refresh().dialect.archive.inlineArchiveFile
+        val task = service.listTasks().single()
+
+        // Archive write fails -> source must stay untouched.
+        failing.failWritePredicate = { it == archiveFile }
+        assertFailsWith<IOException> { service.archiveTask(task.id) }
+        assertTrue(Files.readString(tempDir.resolve("Inbox.md")).contains("Archive safely"))
+        assertFalse(Files.exists(tempDir.resolve(archiveFile)))
+
+        // Source write fails after archive write -> task exists in archive and is not lost.
+        failing.failWritePredicate = { it == "Inbox.md" }
+        assertFailsWith<IOException> { service.archiveTask(task.id) }
+        assertTrue(Files.readString(tempDir.resolve(archiveFile)).contains("Archive safely"))
+        assertTrue(Files.readString(tempDir.resolve("Inbox.md")).contains("Archive safely"))
+    }
+
+    @Test
+    fun `same-file inline move repositions under target section without losing or duplicating`() = runBlocking {
+        Files.writeString(tempDir.resolve("Notes.md"), "## Backlog\n- [ ] Relocate me\n\n## Today\n")
+        val service = VaultTaskService(NioVaultStorageAdapter(tempDir))
+        val task = service.listTasks().single()
+
+        service.moveTask(task.id, "Notes.md", sectionHeader = "## Today")
+        val content = Files.readString(tempDir.resolve("Notes.md"))
+        assertEquals(1, content.split("Relocate me").size - 1)
+        assertTrue(content.contains("## Today\n- [ ] Relocate me"))
+    }
+
+    @Test
+    fun `NioVaultStorageAdapter writeText failure leaves no stray temp files`() = runBlocking {
+        val adapter = NioVaultStorageAdapter(tempDir)
+        Files.createDirectories(tempDir.resolve("is-a-dir.md"))
+        assertFailsWith<Exception> {
+            adapter.writeText("is-a-dir.md", "content")
+        }
+        val temps = Files.list(tempDir).use { stream ->
+            stream.map { it.fileName.toString() }.filter { it.startsWith(".taskutil-") && it.endsWith(".tmp") }.toList()
+        }
+        assertTrue(temps.isEmpty())
+    }
+
+    @Test
+    fun `scanner cache checks content digest when metadata is ambiguous and skips read when stable`() = runBlocking {
+        val ambiguousFile = tempDir.resolve("Ambiguous.md")
+        Files.writeString(ambiguousFile, "- [ ] Check me\n")
+        val coarseTime = 1_700_000_000_000L // divisible by 1000ms -> ambiguous
+        Files.setLastModifiedTime(ambiguousFile, FileTime.fromMillis(coarseTime))
+
+        val stableFile = tempDir.resolve("Stable.md")
+        Files.writeString(stableFile, "- [ ] Unchanged\n")
+        val stableTime = System.currentTimeMillis() - 120_000L
+        val nonZeroMillisTime = if (stableTime % 1000L == 0L) stableTime + 123L else stableTime
+        Files.setLastModifiedTime(stableFile, FileTime.fromMillis(nonZeroMillisTime))
+
+        val spy = FailingVaultStorageAdapter(NioVaultStorageAdapter(tempDir))
+        val service = VaultTaskService(spy)
+
+        val first = service.refresh()
+        assertEquals(TaskStatus.TODO, first.tasks.first { it.title == "Check me" }.status)
+        val stableReadsAfterFirst = spy.readCounts["Stable.md"] ?: 0
+
+        // Rewrite with identical byte length and identical coarse timestamp.
+        Files.writeString(ambiguousFile, "- [x] Check me\n")
+        Files.setLastModifiedTime(ambiguousFile, FileTime.fromMillis(coarseTime))
+
+        val second = service.refresh()
+        assertEquals(TaskStatus.DONE, second.tasks.first { it.title == "Check me" }.status)
+        assertEquals(stableReadsAfterFirst, spy.readCounts["Stable.md"] ?: 0)
     }
 }

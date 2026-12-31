@@ -67,10 +67,13 @@ class NioVaultStorageAdapter(
         val tmp = Files.createTempFile(target.parent, ".taskutil-", ".tmp")
         try {
             Files.write(tmp, content.toByteArray(StandardCharsets.UTF_8))
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
-        } catch (_: Exception) {
-            Files.write(tmp, content.toByteArray(StandardCharsets.UTF_8))
-            Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
+            try {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE)
+            } catch (_: java.nio.file.AtomicMoveNotSupportedException) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
+            } catch (_: UnsupportedOperationException) {
+                Files.move(tmp, target, StandardCopyOption.REPLACE_EXISTING)
+            }
         } finally {
             Files.deleteIfExists(tmp)
         }

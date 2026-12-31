@@ -117,6 +117,7 @@ class VaultTaskService(
     private data class CachedFileParse(
         val lastModifiedMillis: Long,
         val sizeBytes: Long,
+        val contentDigest: String,
         val presetName: String,
         val tasks: List<TaskItem>,
         val project: ProjectItem?,
@@ -150,6 +151,7 @@ class VaultTaskService(
 
         val activePaths = entries.mapTo(HashSet()) { it.relativePath }
         fileCache.keys.retainAll(activePaths)
+        val nowMillis = System.currentTimeMillis()
 
         for (entry in entries) {
             if (VaultStorageAdapter.isIgnoredForTaskScan(
@@ -165,11 +167,23 @@ class VaultTaskService(
                 cached.presetName == dialect.presetName &&
                 cached.lastModifiedMillis == entry.lastModifiedMillis &&
                 cached.sizeBytes == entry.sizeBytes &&
-                entry.lastModifiedMillis > 0L
+                !isMetadataAmbiguous(entry, nowMillis)
             ) {
                 continue
             }
-            val parsed = parseEntry(entry, dialect)
+            val content = storage.readText(entry.relativePath).orEmpty()
+            val digest = sha256Hex(content)
+            if (cached != null &&
+                cached.presetName == dialect.presetName &&
+                cached.contentDigest == digest
+            ) {
+                fileCache[entry.relativePath] = cached.copy(
+                    lastModifiedMillis = entry.lastModifiedMillis,
+                    sizeBytes = entry.sizeBytes
+                )
+                continue
+            }
+            val parsed = parseEntry(entry, dialect, content, digest)
             fileCache[entry.relativePath] = parsed
         }
 
@@ -354,6 +368,40 @@ class VaultTaskService(
 
     suspend fun listProjects(forceRefresh: Boolean = false): List<ProjectItem> {
         return getSnapshot(forceRefresh).projects
+    }
+
+    suspend fun updateProjectIcon(projectName: String, icon: String?): Boolean {
+        val project = getSnapshot().projects.firstOrNull {
+            it.name.equals(projectName, ignoreCase = true)
+        } ?: return false
+        return updateProjectSettings(projectName, project.colorHex, icon)
+    }
+
+    suspend fun updateProjectSettings(
+        projectName: String,
+        colorHex: String?,
+        icon: String?
+    ): Boolean {
+        val project = getSnapshot().projects.firstOrNull {
+            it.name.equals(projectName, ignoreCase = true)
+        } ?: return false
+        val content = storage.readText(project.relativePath) ?: return false
+        val doc = FrontmatterDocument.parse(content)
+        val cleanColor = colorHex?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanColor != null) {
+            doc.setScalar("color", FrontmatterDocument.formatScalarIfNeeded(cleanColor))
+        } else {
+            doc.removeKey("color")
+        }
+        val cleanIcon = icon?.trim()?.takeIf { it.isNotEmpty() }
+        if (cleanIcon != null) {
+            doc.setScalar("icon", FrontmatterDocument.formatScalarIfNeeded(cleanIcon))
+        } else {
+            doc.removeKey("icon")
+        }
+        storage.writeText(project.relativePath, doc.render())
+        refresh()
+        return true
     }
 
     suspend fun buildKanban(
@@ -741,13 +789,14 @@ class VaultTaskService(
                     ?: current.copy(source = TaskSource.YamlFile(dest))
             }
             is TaskSource.InlineLine -> {
+                val archiveFile = dialect.archive.inlineArchiveFile
+                if (src.relativePath.replace('\\', '/').trim('/') == archiveFile.replace('\\', '/').trim('/')) {
+                    return current
+                }
                 val existing = storage.readText(src.relativePath)
                     ?: throw TaskUtilException(ErrorCode.NOT_FOUND, "File not found: ${src.relativePath}")
                 val removed = InlineTaskCodec.deleteLineInFile(existing, src.lineNumber, src.rawLine)
-                storage.writeText(src.relativePath, removed)
-                invalidateFile(src.relativePath)
 
-                val archiveFile = dialect.archive.inlineArchiveFile
                 val archiveContent = storage.readText(archiveFile).orEmpty()
                 val sectionHeader = "${dialect.archive.fromSectionPrefix} ${src.relativePath}"
                 val appended = if (archiveContent.contains(sectionHeader)) {
@@ -757,8 +806,12 @@ class VaultTaskService(
                     val prefix = if (base.isEmpty()) "" else "$base\n\n"
                     "$prefix$sectionHeader\n${src.rawLine.trimStart()}\n"
                 }
+                // Write archive first so a failure cannot delete the only copy of the task.
                 storage.writeText(archiveFile, appended)
                 invalidateFile(archiveFile)
+
+                storage.writeText(src.relativePath, removed)
+                invalidateFile(src.relativePath)
                 refreshUnlocked()
                 current.copy(source = src.copy(relativePath = archiveFile))
             }
@@ -844,17 +897,27 @@ class VaultTaskService(
                     ?: current.copy(source = TaskSource.YamlFile(dest))
             }
             is TaskSource.InlineLine -> {
+                val normSrc = src.relativePath.replace('\\', '/').trim('/')
+                val normDest = targetPath.replace('\\', '/').trim('/')
                 val srcContent = storage.readText(src.relativePath)
                     ?: throw TaskUtilException(ErrorCode.NOT_FOUND, "Source file missing: ${src.relativePath}")
                 val updatedSrc = InlineTaskCodec.deleteLineInFile(srcContent, src.lineNumber, src.rawLine)
-                storage.writeText(src.relativePath, updatedSrc)
-                invalidateFile(src.relativePath)
-
-                val destContent = storage.readText(targetPath).orEmpty()
                 val lineToInsert = src.rawLine.trimStart()
-                val updatedDest = insertUnderSectionHeading(destContent, lineToInsert, sectionHeader)
-                storage.writeText(targetPath, updatedDest)
-                invalidateFile(targetPath)
+
+                if (normSrc == normDest) {
+                    val updatedSameFile = insertUnderSectionHeading(updatedSrc, lineToInsert, sectionHeader)
+                    storage.writeText(targetPath, updatedSameFile)
+                    invalidateFile(targetPath)
+                } else {
+                    val destContent = storage.readText(targetPath).orEmpty()
+                    val updatedDest = insertUnderSectionHeading(destContent, lineToInsert, sectionHeader)
+                    // Write destination first so a failure leaves the source task intact.
+                    storage.writeText(targetPath, updatedDest)
+                    invalidateFile(targetPath)
+
+                    storage.writeText(src.relativePath, updatedSrc)
+                    invalidateFile(src.relativePath)
+                }
                 if (!deferRefresh) refreshUnlocked()
                 val refreshed = getSnapshotUnlocked(forceRefresh = !deferRefresh)
                 runCatching { resolveTaskInSnapshot(refreshed, current.stableId ?: current.id) }.getOrNull()
@@ -1204,8 +1267,12 @@ class VaultTaskService(
         current
     }
 
-    private suspend fun parseEntry(entry: VaultFileEntry, dialect: VaultDialect): CachedFileParse {
-        val content = storage.readText(entry.relativePath).orEmpty()
+    private fun parseEntry(
+        entry: VaultFileEntry,
+        dialect: VaultDialect,
+        content: String,
+        contentDigest: String
+    ): CachedFileParse {
         val normalized = entry.relativePath.replace('\\', '/')
         val projDir = dialect.yamlNotes.projectsFolder?.trim('/') ?: TASKUTIL_PROJECTS_DIR
 
@@ -1225,11 +1292,11 @@ class VaultTaskService(
 
         if (normalized.startsWith("$projDir/") || normalized.startsWith("$TASKUTIL_PROJECTS_DIR/") || normalized.startsWith("$LEGACY_PROJECTS_DIR/") || normalized.startsWith("BeautyTasks/Projects/")) {
             val project = YamlTaskCodec.parseProject(normalized, content)
-            return CachedFileParse(entry.lastModifiedMillis, entry.sizeBytes, dialect.presetName, emptyList(), project, extractedMeetingLinks)
+            return CachedFileParse(entry.lastModifiedMillis, entry.sizeBytes, contentDigest, dialect.presetName, emptyList(), project, extractedMeetingLinks)
         }
 
         if ((normalized.startsWith("$LEGACY_ROOT/") || normalized.startsWith("BeautyTasks/")) && !normalized.startsWith("$LEGACY_ITEMS_DIR/") && !normalized.startsWith("BeautyTasks/Items/")) {
-            return CachedFileParse(entry.lastModifiedMillis, entry.sizeBytes, dialect.presetName, emptyList(), null, extractedMeetingLinks)
+            return CachedFileParse(entry.lastModifiedMillis, entry.sizeBytes, contentDigest, dialect.presetName, emptyList(), null, extractedMeetingLinks)
         }
 
         val yamlTask = YamlTaskCodec.parseTask(normalized, content, dialect)
@@ -1240,6 +1307,7 @@ class VaultTaskService(
             return CachedFileParse(
                 lastModifiedMillis = entry.lastModifiedMillis,
                 sizeBytes = entry.sizeBytes,
+                contentDigest = contentDigest,
                 presetName = dialect.presetName,
                 tasks = listOf(yamlTask) + bodyTasks,
                 project = null,
@@ -1254,11 +1322,24 @@ class VaultTaskService(
         return CachedFileParse(
             lastModifiedMillis = entry.lastModifiedMillis,
             sizeBytes = entry.sizeBytes,
+            contentDigest = contentDigest,
             presetName = dialect.presetName,
             tasks = inlineTasks,
             project = null,
             meetingLinks = extractedMeetingLinks
         )
+    }
+
+    private fun isMetadataAmbiguous(entry: VaultFileEntry, nowMillis: Long): Boolean {
+        return entry.lastModifiedMillis <= 0L ||
+            entry.sizeBytes <= 0L ||
+            entry.lastModifiedMillis % 1000L == 0L ||
+            kotlin.math.abs(nowMillis - entry.lastModifiedMillis) <= 2_000L
+    }
+
+    private fun sha256Hex(content: String): String {
+        val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(content.toByteArray(Charsets.UTF_8))
+        return bytes.joinToString("") { "%02x".format(it) }
     }
 
     private fun validateWriteTarget(relativePath: String, dialect: VaultDialect) {
