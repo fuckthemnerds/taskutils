@@ -18,7 +18,8 @@ data class MetadataBucket(
     val openCount: Int,
     val completedCount: Int,
     val overdueCount: Int,
-    val colorHex: String? = null
+    val colorHex: String? = null,
+    val icon: String? = null
 )
 
 object TaskQueryEngine {
@@ -226,6 +227,7 @@ object TaskQueryEngine {
     ): List<MetadataBucket> {
         val todayStr = today.toString()
         val colorMap = projects.associate { it.name.lowercase() to it.colorHex }
+        val iconMap = projects.associate { it.name.lowercase() to it.icon }
         val names = projects.map { it.name }.toMutableList()
         tasks.flatMap { it.effectiveProjects }.forEach { proj ->
             if (names.none { it.equals(proj, ignoreCase = true) }) {
@@ -242,7 +244,8 @@ object TaskQueryEngine {
                 openCount = open,
                 completedCount = completed,
                 overdueCount = overdue,
-                colorHex = colorMap[name.lowercase()]
+                colorHex = colorMap[name.lowercase()],
+                icon = iconMap[name.lowercase()]
             )
         }.sortedWith(compareByDescending<MetadataBucket> { it.openCount }.thenBy { it.name.lowercase() })
     }

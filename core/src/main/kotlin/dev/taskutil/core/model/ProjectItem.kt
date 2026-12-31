@@ -24,5 +24,6 @@ data class ProjectItem(
     val type: ProjectType = ProjectType.PROJECT,
     val status: String = "active",
     val colorHex: String? = null,
+    val icon: String? = null,
     val relativePath: String
 )

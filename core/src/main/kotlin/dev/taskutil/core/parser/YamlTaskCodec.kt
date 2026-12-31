@@ -183,6 +183,7 @@ object YamlTaskCodec {
         val id = doc.getScalar("id")?.takeIf { it.isNotBlank() } ?: generateId("p")
         val status = doc.getScalar("status") ?: "active"
         val colorHex = doc.getScalar("color")?.takeIf { it.isNotBlank() }
+        val icon = doc.getScalar("icon")?.takeIf { it.isNotBlank() }
 
         return ProjectItem(
             id = id,
@@ -190,6 +191,7 @@ object YamlTaskCodec {
             type = ProjectType.fromYaml(type),
             status = status,
             colorHex = colorHex,
+            icon = icon,
             relativePath = relativePath
         )
     }
