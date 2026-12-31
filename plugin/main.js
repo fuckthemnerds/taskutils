@@ -364,6 +364,7 @@ class TaskStore {
     this.tasks = [];
     this.projects = [];
     this.projectColorMap = new Map();
+    this.projectIconMap = new Map();
   }
 
   get settings() {
@@ -410,6 +411,7 @@ class TaskStore {
     const tasks = [];
     const projects = [];
     const colorMap = new Map();
+    const iconMap = new Map();
 
     for (const file of files) {
       const cache = this.app.metadataCache.getFileCache(file);
@@ -418,6 +420,7 @@ class TaskStore {
       if (this.isProjectFile(file, fm)) {
         const name = String(fm?.title || file.basename).trim();
         const color = fm?.color ? String(fm.color).trim() : "";
+        const icon = fm?.icon ? String(fm.icon).trim() : "";
         const type = String(fm?.type || "project").toLowerCase();
         projects.push({
           file,
@@ -425,10 +428,12 @@ class TaskStore {
           id: fm?.id ? String(fm.id) : file.basename,
           name,
           color,
+          icon,
           type,
           status: String(fm?.status || "active").toLowerCase(),
         });
         if (color) colorMap.set(name.toLowerCase(), color);
+        if (icon) iconMap.set(name.toLowerCase(), icon);
         continue;
       }
 
@@ -496,11 +501,17 @@ class TaskStore {
     this.tasks = tasks;
     this.projects = projects;
     this.projectColorMap = colorMap;
+    this.projectIconMap = iconMap;
   }
 
   getProjectColor(name) {
     if (!name) return "";
     return this.projectColorMap.get(name.toLowerCase()) || "";
+  }
+
+  getProjectIcon(name) {
+    if (!name) return "";
+    return this.projectIconMap.get(name.toLowerCase()) || "";
   }
 
   getSubtasks(task) {
@@ -807,7 +818,7 @@ class TaskStore {
     this.reload();
   }
 
-  async createProject(name, color) {
+  async createProject(name, color, icon) {
     const folder = normalizePath(this.settings.projectsFolder || "taskutil/Projects");
     await this.ensureFolder(folder);
     const cleanName = sanitizeFileName(name);
@@ -825,8 +836,28 @@ class TaskStore {
       `created: ${today}`,
     ];
     if (color) lines.push(`color: ${JSON.stringify(color)}`);
+    if (icon) lines.push(`icon: ${JSON.stringify(icon)}`);
     lines.push("---", "", `# ${name.trim()}`, "");
     await this.app.vault.create(targetPath, lines.join("\n"));
+    this.reload();
+  }
+
+  async updateProjectSettings(name, { color, icon }) {
+    const target = String(name || "").trim();
+    if (!target) throw new Error("Project name is required.");
+    const cleanColor = color ? String(color).trim() : "";
+    const cleanIcon = icon ? String(icon).trim() : "";
+    const existing = this.projects.find((p) => p.name.toLowerCase() === target.toLowerCase());
+    if (!existing) {
+      await this.createProject(target, cleanColor, cleanIcon);
+      return;
+    }
+    await this.app.fileManager.processFrontMatter(existing.file, (fm) => {
+      if (cleanColor) fm.color = cleanColor;
+      else delete fm.color;
+      if (cleanIcon) fm.icon = cleanIcon;
+      else delete fm.icon;
+    });
     this.reload();
   }
 }
@@ -1777,6 +1808,166 @@ class NewProjectModal extends Modal {
   }
 }
 
+const PROJECT_COLOR_PRESETS = [
+  "#0F62FE",
+  "#A855F7",
+  "#EC4899",
+  "#DA1E28",
+  "#F97316",
+  "#F1C21B",
+  "#24A148",
+  "#14B8A6",
+  "#8D8D8D",
+];
+
+const PROJECT_ICON_PRESETS = [
+  "",
+  "📁",
+  "💼",
+  "🏠",
+  "🎓",
+  "💻",
+  "🖥️",
+  "❤️",
+  "💰",
+  "🛒",
+  "✈️",
+  "📚",
+  "⭐",
+  "🚀",
+  "🛠️",
+  "🎵",
+];
+
+class ProjectSettingsModal extends Modal {
+  constructor(app, store, projectName, onSaved) {
+    super(app);
+    this.store = store;
+    this.projectName = projectName;
+    this.onSaved = onSaved;
+  }
+
+  onOpen() {
+    const { contentEl } = this;
+    contentEl.empty();
+    contentEl.createEl("h2", { text: `Project Settings — ${this.projectName}` });
+
+    let color = this.store.getProjectColor(this.projectName) || "";
+    let icon = this.store.getProjectIcon(this.projectName) || "";
+
+    const preview = contentEl.createDiv({ cls: "taskutil-proj-settings-preview" });
+    const previewBadge = preview.createSpan({ cls: "taskutil-proj-icon" });
+    preview.createSpan({ text: this.projectName });
+
+    const syncPreview = () => {
+      const displayColor = color || "#4589ff";
+      previewBadge.textContent = icon || "📁";
+      previewBadge.style.borderColor = displayColor;
+      previewBadge.style.color = displayColor;
+      previewBadge.style.backgroundColor = `${displayColor}28`;
+    };
+    syncPreview();
+
+    const colorSetting = new Setting(contentEl).setName("Color");
+    let colorInputEl = null;
+    colorSetting.addText((t) => {
+      colorInputEl = t.inputEl;
+      t.inputEl.type = "color";
+      t.setValue(color || "#4589ff").onChange((v) => {
+        color = v;
+        syncPreview();
+        updateSwatchSelection();
+      });
+    });
+    colorSetting.addButton((b) =>
+      b.setButtonText("Default").onClick(() => {
+        color = "";
+        if (colorInputEl) colorInputEl.value = "#4589ff";
+        syncPreview();
+        updateSwatchSelection();
+      })
+    );
+
+    const swatchGrid = contentEl.createDiv({ cls: "taskutil-swatch-grid" });
+    const swatchBtns = [];
+    const updateSwatchSelection = () => {
+      for (const { hex, el } of swatchBtns) {
+        el.classList.toggle("is-selected", color.toLowerCase() === hex.toLowerCase());
+      }
+    };
+    for (const hex of PROJECT_COLOR_PRESETS) {
+      const btn = swatchGrid.createEl("button", {
+        cls: "taskutil-swatch-btn",
+        attr: { title: hex, type: "button" },
+      });
+      btn.style.backgroundColor = hex;
+      btn.addEventListener("click", () => {
+        color = hex;
+        if (colorInputEl) colorInputEl.value = hex;
+        syncPreview();
+        updateSwatchSelection();
+      });
+      swatchBtns.push({ hex, el: btn });
+    }
+    updateSwatchSelection();
+
+    let iconInputEl = null;
+    new Setting(contentEl)
+      .setName("Icon")
+      .setDesc("Pick a preset below or enter any emoji / symbol.")
+      .addText((t) => {
+        iconInputEl = t.inputEl;
+        t.setPlaceholder("e.g. 🚀").setValue(icon).onChange((v) => {
+          icon = v.trim();
+          syncPreview();
+          updateIconSelection();
+        });
+      });
+
+    const iconGrid = contentEl.createDiv({ cls: "taskutil-icon-grid" });
+    const iconBtns = [];
+    const updateIconSelection = () => {
+      for (const { value, el } of iconBtns) {
+        el.classList.toggle("is-selected", icon === value);
+      }
+    };
+    for (const value of PROJECT_ICON_PRESETS) {
+      const btn = iconGrid.createEl("button", {
+        cls: "taskutil-icon-choice",
+        text: value || "Default",
+        attr: { type: "button" },
+      });
+      btn.addEventListener("click", () => {
+        icon = value;
+        if (iconInputEl) iconInputEl.value = value;
+        syncPreview();
+        updateIconSelection();
+      });
+      iconBtns.push({ value, el: btn });
+    }
+    updateIconSelection();
+
+    const actions = contentEl.createDiv({ cls: "taskutil-modal-actions" });
+    const cancel = actions.createEl("button", { text: "Cancel", attr: { type: "button" } });
+    cancel.addEventListener("click", () => this.close());
+    const save = actions.createEl("button", { text: "Save", cls: "mod-cta", attr: { type: "button" } });
+    save.addEventListener("click", async () => {
+      try {
+        await this.store.updateProjectSettings(this.projectName, { color, icon });
+        new Notice(`Updated settings for "${this.projectName}"`);
+        this.close();
+        if (this.onSaved) this.onSaved();
+      } catch (e) {
+        new Notice(e.message || "Could not save project settings");
+      }
+    });
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
 class QuickAddTaskModal extends Modal {
   constructor(app, store, defaults, onCreated) {
     super(app);
@@ -2106,11 +2297,31 @@ class TaskUtilView extends ItemView {
       const item = projList.createDiv({
         cls: `taskutil-nav-item ${this.activeSpace === key ? "is-active" : ""}`,
       });
-      const dot = item.createSpan({ cls: "taskutil-proj-dot" });
-      dot.style.backgroundColor = this.plugin.store.getProjectColor(name) || "var(--text-muted)";
+      const projColor = this.plugin.store.getProjectColor(name) || "";
+      const projIcon = this.plugin.store.getProjectIcon(name) || "";
+      if (projIcon) {
+        const badge = item.createSpan({ cls: "taskutil-proj-icon", text: projIcon });
+        if (projColor) {
+          badge.style.borderColor = projColor;
+          badge.style.color = projColor;
+          badge.style.backgroundColor = `${projColor}28`;
+        }
+      } else {
+        const dot = item.createSpan({ cls: "taskutil-proj-dot" });
+        dot.style.backgroundColor = projColor || "var(--text-muted)";
+      }
       item.createSpan({ text: name, cls: "taskutil-nav-label" });
       const cnt = counts.projects.get(name) || 0;
       if (cnt > 0) item.createSpan({ text: String(cnt), cls: "taskutil-nav-count" });
+      const settingsBtn = item.createEl("button", {
+        cls: "taskutil-icon-btn taskutil-proj-settings-btn",
+        attr: { title: "Project settings", "aria-label": `Project settings for ${name}` },
+      });
+      setIcon(settingsBtn, "settings");
+      settingsBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        new ProjectSettingsModal(this.app, this.plugin.store, name, () => this.render()).open();
+      });
       item.addEventListener("click", () => {
         this.plugin.activeSpace = key;
         this.render();
@@ -2141,9 +2352,37 @@ class TaskUtilView extends ItemView {
   renderHeader(main) {
     const header = main.createDiv({ cls: "taskutil-header" });
     const left = header.createDiv({ cls: "taskutil-header-left" });
+    left.createSpan({ cls: "taskutil-title-accent" });
     left.createEl("h2", { text: this.getActiveTitle(), cls: "taskutil-title" });
 
+    const counts = this.getSpaceCounts();
+    const todayStr = formatLocalDate(new Date());
+    const overdueCount = this.plugin.store.tasks.filter((t) => {
+      if (isClosedStatus(t.status)) return false;
+      const d = t.dueDate || t.scheduledDate;
+      return Boolean(d && d < todayStr);
+    }).length;
+    const telemetry = left.createDiv({ cls: "taskutil-header-telemetry" });
+    telemetry.createSpan({ text: `${counts.all} open`, cls: "taskutil-telemetry-badge" });
+    if (overdueCount > 0) {
+      telemetry.createSpan({
+        text: `${overdueCount} overdue`,
+        cls: "taskutil-telemetry-badge is-overdue",
+      });
+    }
+
     const controls = header.createDiv({ cls: "taskutil-header-controls" });
+    if (this.activeSpace.startsWith("project:")) {
+      const activeProjectName = this.activeSpace.slice("project:".length);
+      const projSettingsBtn = controls.createEl("button", {
+        cls: "taskutil-icon-btn",
+        attr: { title: "Project settings", "aria-label": `Project settings for ${activeProjectName}` },
+      });
+      setIcon(projSettingsBtn, "settings");
+      projSettingsBtn.addEventListener("click", () => {
+        new ProjectSettingsModal(this.app, this.plugin.store, activeProjectName, () => this.render()).open();
+      });
+    }
     const refreshBtn = controls.createEl("button", {
       cls: "taskutil-icon-btn",
       attr: { title: "Refresh vault tasks" },
@@ -2160,7 +2399,7 @@ class TaskUtilView extends ItemView {
 
     const search = toolbar.createEl("input", {
       type: "search",
-      placeholder: "Search tasks...",
+      placeholder: "Filter tasks...",
       cls: "taskutil-search",
       value: this.searchQuery,
     });
@@ -2205,7 +2444,17 @@ class TaskUtilView extends ItemView {
     const tasks = this.getFilteredTasks();
     if (tasks.length === 0) {
       const empty = body.createDiv({ cls: "taskutil-empty" });
-      empty.createEl("p", { text: "No tasks match this view." });
+      const hasQuery = Boolean(this.searchQuery && this.searchQuery.trim().length > 0);
+      empty.createDiv({
+        text: hasQuery ? "No matching tasks" : `Nothing in ${this.getActiveTitle()}`,
+        cls: "taskutil-empty-title",
+      });
+      empty.createDiv({
+        text: hasQuery
+          ? "Clear the filter text or switch views to see other tasks."
+          : "Use Add task to capture a task into this view.",
+        cls: "taskutil-empty-hint",
+      });
       return;
     }
 

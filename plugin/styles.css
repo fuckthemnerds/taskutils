@@ -995,3 +995,89 @@ button.taskutil-sec-toggle:hover {
   padding: 24px 0;
   text-align: center;
 }
+
+.taskutil-proj-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  font-size: 11px;
+  line-height: 1;
+  border: 1.5px solid var(--interactive-accent);
+  background: var(--background-secondary);
+  color: var(--interactive-accent);
+  border-radius: var(--radius-s, 4px);
+  flex-shrink: 0;
+}
+
+.taskutil-proj-settings-btn {
+  opacity: 0;
+  width: 22px;
+  height: 22px;
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.taskutil-nav-item:hover .taskutil-proj-settings-btn,
+.taskutil-nav-item.is-active .taskutil-proj-settings-btn,
+.taskutil-proj-settings-btn:focus-visible {
+  opacity: 1;
+}
+
+.taskutil-proj-settings-preview {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  margin-bottom: 12px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  color: var(--text-normal);
+  font-weight: 600;
+}
+
+.taskutil-swatch-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.taskutil-swatch-btn {
+  width: 26px;
+  height: 26px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  cursor: pointer;
+  padding: 0;
+}
+
+.taskutil-swatch-btn.is-selected {
+  outline: 2px solid var(--text-normal);
+  outline-offset: 1px;
+}
+
+.taskutil-icon-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.taskutil-icon-choice {
+  min-width: 34px;
+  height: 30px;
+  padding: 0 8px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-s, 4px);
+  color: var(--text-normal);
+  cursor: pointer;
+}
+
+.taskutil-icon-choice.is-selected {
+  background: var(--background-modifier-hover);
+  border-color: var(--interactive-accent);
+}
