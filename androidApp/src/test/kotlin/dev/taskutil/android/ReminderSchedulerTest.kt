@@ -4,6 +4,7 @@ import dev.taskutil.android.notifications.ReminderScheduler
 import dev.taskutil.core.model.TaskItem
 import dev.taskutil.core.model.TaskSource
 import dev.taskutil.core.model.TaskStatus
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -96,5 +97,29 @@ class ReminderSchedulerTest {
 
         val afterWindow = LocalDateTime.of(2026, 12, 25, 10, 0)
         assertFalse(ReminderScheduler.shouldSendFallbackBriefing(afterWindow, 8, 0, null))
+    }
+
+    @Test
+    fun `tryClaimFallbackBriefing claims only once inside window and skips outside window`() = runBlocking {
+        var lastClaimed: String? = null
+        var claimCalls = 0
+        val claim: suspend (String) -> Boolean = { date ->
+            claimCalls++
+            if (lastClaimed == date) false
+            else {
+                lastClaimed = date
+                true
+            }
+        }
+
+        val before = LocalDateTime.of(2026, 12, 25, 7, 59)
+        assertFalse(ReminderScheduler.tryClaimFallbackBriefing(before, 8, 0, claim))
+        assertEquals(0, claimCalls)
+
+        val inside = LocalDateTime.of(2026, 12, 25, 8, 30)
+        assertTrue(ReminderScheduler.tryClaimFallbackBriefing(inside, 8, 0, claim))
+        assertFalse(ReminderScheduler.tryClaimFallbackBriefing(inside.plusMinutes(30), 8, 0, claim))
+        assertEquals(2, claimCalls)
+        assertEquals("2026-12-25", lastClaimed)
     }
 }

@@ -38,7 +38,7 @@ class ReminderReceiver : BroadcastReceiver() {
                             if (storage != null) {
                                 val service = VaultTaskService(storage)
                                 val snapshot = runCatching { service.refresh() }.getOrNull()
-                                if (snapshot != null) {
+                                if (snapshot != null && prefsStore.claimDailyBriefingForDate(todayStr)) {
                                     val todayCount = TaskQueryEngine.filterAndSort(
                                         snapshot.tasks,
                                         TaskFilter(smartView = SmartView.TODAY)
@@ -48,7 +48,6 @@ class ReminderReceiver : BroadcastReceiver() {
                                         TaskFilter(smartView = SmartView.OVERDUE)
                                     ).size
                                     NotificationHelper.showDailyBriefing(context, todayCount, overdueCount)
-                                    prefsStore.setLastDailyBriefingDate(todayStr)
                                 }
                             }
                         }

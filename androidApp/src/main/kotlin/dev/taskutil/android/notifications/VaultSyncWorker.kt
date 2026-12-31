@@ -10,7 +10,6 @@ import dev.taskutil.core.model.SmartView
 import dev.taskutil.core.model.TaskFilter
 import dev.taskutil.core.service.TaskQueryEngine
 import dev.taskutil.core.service.VaultTaskService
-import java.time.LocalDate
 import java.time.LocalDateTime
 
 class VaultSyncWorker(
@@ -36,18 +35,16 @@ class VaultSyncWorker(
         )
 
         if (prefs.notificationsEnabled && prefs.dailyBriefingEnabled) {
-            val now = LocalDateTime.now()
-            if (ReminderScheduler.shouldSendFallbackBriefing(
-                    now = now,
+            if (ReminderScheduler.tryClaimFallbackBriefing(
+                    now = LocalDateTime.now(),
                     hour = prefs.dailyBriefingHour,
                     minute = prefs.dailyBriefingMinute,
-                    lastSentDate = prefs.lastDailyBriefingDate
+                    claimDate = prefsStore::claimDailyBriefingForDate
                 )
             ) {
                 val todayCount = TaskQueryEngine.filterAndSort(snapshot.tasks, TaskFilter(smartView = SmartView.TODAY)).size
                 val overdueCount = TaskQueryEngine.filterAndSort(snapshot.tasks, TaskFilter(smartView = SmartView.OVERDUE)).size
                 NotificationHelper.showDailyBriefing(applicationContext, todayCount, overdueCount)
-                prefsStore.setLastDailyBriefingDate(LocalDate.now().toString())
             }
         }
 

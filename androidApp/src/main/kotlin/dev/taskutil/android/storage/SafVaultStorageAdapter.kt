@@ -10,7 +10,88 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.FileOutputStream
 import java.nio.charset.StandardCharsets
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+
+internal fun writeWithTempAndRollback(
+    fileName: String,
+    bytes: ByteArray,
+    existingDocId: String?,
+    readOriginal: (String) -> ByteArray?,
+    createTemp: (String) -> String?,
+    writeToDoc: (String, ByteArray) -> Unit,
+    renameDoc: (String, String) -> String?,
+    deleteDoc: (String) -> Boolean,
+    createTarget: () -> String,
+    onTargetIdChanged: (String) -> Unit
+) {
+    val suffix = UUID.randomUUID().toString().take(8)
+    val tempName = ".taskutil-$suffix.tmp"
+
+    if (existingDocId == null) {
+        val tempId = runCatching { createTemp(tempName) }.getOrNull()
+        if (tempId != null) {
+            val swappedId = runCatching {
+                writeToDoc(tempId, bytes)
+                renameDoc(tempId, fileName)
+            }.getOrNull()
+            if (swappedId != null) {
+                onTargetIdChanged(swappedId)
+                return
+            }
+            runCatching { deleteDoc(tempId) }
+        }
+        val createdId = createTarget()
+        try {
+            writeToDoc(createdId, bytes)
+            onTargetIdChanged(createdId)
+        } catch (err: Throwable) {
+            runCatching { deleteDoc(createdId) }
+            throw err
+        }
+        return
+    }
+
+    val originalBytes = readOriginal(existingDocId)
+    val tempId = runCatching { createTemp(tempName) }.getOrNull()
+    if (tempId != null) {
+        val tempWritten = runCatching { writeToDoc(tempId, bytes) }.isSuccess
+        if (tempWritten) {
+            val backupName = ".taskutil-bak-$suffix.tmp"
+            val backupId = runCatching { renameDoc(existingDocId, backupName) }.getOrNull()
+            if (backupId != null) {
+                val swappedId = runCatching { renameDoc(tempId, fileName) }.getOrNull()
+                if (swappedId != null) {
+                    runCatching { deleteDoc(backupId) }
+                    onTargetIdChanged(swappedId)
+                    return
+                }
+                val restoredId = runCatching { renameDoc(backupId, fileName) }.getOrNull()
+                if (restoredId != null) {
+                    onTargetIdChanged(restoredId)
+                } else if (originalBytes != null) {
+                    val recreated = runCatching { createTarget() }.getOrNull()
+                    if (recreated != null) {
+                        runCatching { writeToDoc(recreated, originalBytes) }
+                        onTargetIdChanged(recreated)
+                    }
+                }
+                runCatching { deleteDoc(tempId) }
+                error("Failed to rename temporary SAF document to $fileName")
+            }
+        }
+        runCatching { deleteDoc(tempId) }
+    }
+
+    try {
+        writeToDoc(existingDocId, bytes)
+    } catch (err: Throwable) {
+        if (originalBytes != null) {
+            runCatching { writeToDoc(existingDocId, originalBytes) }
+        }
+        throw err
+    }
+}
 
 class SafVaultStorageAdapter(
     private val context: Context,
@@ -113,11 +194,52 @@ class SafVaultStorageAdapter(
 
     override suspend fun writeText(relativePath: String, content: String): Unit = withContext(Dispatchers.IO) {
         val normalized = relativePath.replace('\\', '/').trimStart('/')
+        val parentDirId = ensureParentDirId(normalized)
+        val fileName = normalized.substringAfterLast('/')
         val existingDocId = resolveDocumentId(normalized)
-        val docId = existingDocId ?: createDocumentWithParents(normalized)
-        val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
-
         val bytes = content.toByteArray(StandardCharsets.UTF_8)
+        val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, parentDirId)
+
+        writeWithTempAndRollback(
+            fileName = fileName,
+            bytes = bytes,
+            existingDocId = existingDocId,
+            readOriginal = { docId ->
+                val uri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                runCatching { resolver.openInputStream(uri)?.use { it.readBytes() } }.getOrNull()
+            },
+            createTemp = { tempName ->
+                DocumentsContract.createDocument(resolver, parentUri, "application/octet-stream", tempName)
+                    ?.let { DocumentsContract.getDocumentId(it) }
+            },
+            writeToDoc = { docId, payload ->
+                writeBytesToUri(DocumentsContract.buildDocumentUriUsingTree(treeUri, docId), payload, normalized)
+            },
+            renameDoc = { docId, newName ->
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                val renamedUri = DocumentsContract.renameDocument(resolver, docUri, newName) ?: return@writeWithTempAndRollback null
+                if (queryDisplayName(renamedUri) == newName) {
+                    DocumentsContract.getDocumentId(renamedUri)
+                } else {
+                    null
+                }
+            },
+            deleteDoc = { docId ->
+                val docUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, docId)
+                DocumentsContract.deleteDocument(resolver, docUri)
+            },
+            createTarget = {
+                val createdUri = DocumentsContract.createDocument(resolver, parentUri, mimeTypeFor(fileName), fileName)
+                    ?: error("Failed to create file $fileName")
+                DocumentsContract.getDocumentId(createdUri)
+            },
+            onTargetIdChanged = { newId ->
+                docIdByRelativePath[normalized] = newId
+            }
+        )
+    }
+
+    private fun writeBytesToUri(docUri: Uri, bytes: ByteArray, normalized: String) {
         val wroteWithWt = runCatching {
             resolver.openOutputStream(docUri, "wt")?.use { out ->
                 out.write(bytes)
@@ -131,9 +253,25 @@ class SafVaultStorageAdapter(
                     out.channel.truncate(0)
                     out.write(bytes)
                     out.flush()
+                    runCatching { pfd.fileDescriptor.sync() }
                 }
             } ?: error("Unable to open SAF output stream for $normalized")
         }
+    }
+
+    private fun queryDisplayName(docUri: Uri): String? {
+        val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        return runCatching {
+            resolver.query(docUri, projection, null, null, null)?.use { cursor ->
+                if (cursor.moveToFirst()) cursor.getString(0) else null
+            }
+        }.getOrNull()
+    }
+
+    private fun mimeTypeFor(fileName: String): String = when {
+        fileName.endsWith(".json", ignoreCase = true) -> "application/json"
+        fileName.endsWith(".md", ignoreCase = true) -> "text/markdown"
+        else -> "text/plain"
     }
 
     override suspend fun delete(relativePath: String): Boolean = withContext(Dispatchers.IO) {
@@ -160,7 +298,7 @@ class SafVaultStorageAdapter(
         return fileId
     }
 
-    private fun createDocumentWithParents(normalizedRelPath: String): String {
+    private fun ensureParentDirId(normalizedRelPath: String): String {
         val parts = normalizedRelPath.split('/').filter { it.isNotEmpty() }
         require(parts.isNotEmpty()) { "Invalid empty relative path" }
 
@@ -185,29 +323,7 @@ class SafVaultStorageAdapter(
             }
             dirIdByRelativePath[currentPrefix] = currentDirId
         }
-
-        val fileName = parts.last()
-        val existingFile = findChildId(currentDirId, fileName, expectDir = false)
-        if (existingFile != null) {
-            docIdByRelativePath[normalizedRelPath] = existingFile
-            return existingFile
-        }
-
-        val parentUri = DocumentsContract.buildDocumentUriUsingTree(treeUri, currentDirId)
-        val mimeType = when {
-            fileName.endsWith(".json", ignoreCase = true) -> "application/json"
-            fileName.endsWith(".md", ignoreCase = true) -> "text/markdown"
-            else -> "text/plain"
-        }
-        val createdUri = DocumentsContract.createDocument(
-            resolver,
-            parentUri,
-            mimeType,
-            fileName
-        ) ?: error("Failed to create file $fileName")
-        val newId = DocumentsContract.getDocumentId(createdUri)
-        docIdByRelativePath[normalizedRelPath] = newId
-        return newId
+        return currentDirId
     }
 
     private fun findChildId(parentDocId: String, displayName: String, expectDir: Boolean): String? {

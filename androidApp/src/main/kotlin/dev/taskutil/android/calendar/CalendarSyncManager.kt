@@ -42,7 +42,8 @@ data class CalendarSyncRecord(
     val syncedTime: String? = null,
     val syncedDurationMinutes: Int? = null,
     val syncedTitle: String,
-    val syncedCompleted: Boolean = false
+    val syncedCompleted: Boolean = false,
+    val lastSyncedAtMillis: Long = 0L
 )
 
 data class CalendarRemoteEvent(
@@ -94,15 +95,26 @@ sealed class CalendarSyncAction {
         val newDurationMinutes: Int?,
         val usesScheduledField: Boolean
     ) : CalendarSyncAction()
+
+    data class Conflict(
+        val task: TaskItem,
+        val taskKey: String,
+        val eventId: Long,
+        val reason: String
+    ) : CalendarSyncAction()
 }
 
 data class CalendarSyncReport(
     val inserted: Int = 0,
     val updated: Int = 0,
     val deleted: Int = 0,
-    val pulledToVault: Int = 0
+    val pulledToVault: Int = 0,
+    val conflicts: Int = 0
 ) {
-    fun summary(): String = "Synced: +$inserted, ~$updated, -$deleted, ←$pulledToVault from Device calendar"
+    fun summary(): String {
+        val base = "Synced: +$inserted, ~$updated, -$deleted, ←$pulledToVault from Device calendar"
+        return if (conflicts > 0) "$base, !$conflicts conflicts" else base
+    }
 }
 
 object CalendarSyncPlanner {
@@ -180,16 +192,43 @@ object CalendarSyncPlanner {
                 val schedEffDuration = effectiveDuration(schedule.time, schedule.durationMinutes)
                 val remoteEffDuration = effectiveDuration(mappedRemote.time, mappedRemote.durationMinutes)
 
-                val remoteChanged = mappedRemote.date != record?.syncedDate ||
-                    mappedRemote.time != record.syncedTime ||
-                    (mappedRemote.time != null && remoteEffDuration != recordEffDuration)
+                val expectedTitle = expectedEventTitle(task)
+                val remoteScheduleChanged = record != null && (
+                    mappedRemote.date != record.syncedDate ||
+                        mappedRemote.time != record.syncedTime ||
+                        (mappedRemote.time != null && remoteEffDuration != recordEffDuration)
+                    )
+                val remoteTitleChanged = record != null && mappedRemote.title != record.syncedTitle
+                val remoteChanged = remoteScheduleChanged || remoteTitleChanged
 
-                val taskUnchangedSinceSync = record != null &&
-                    schedule.date == record.syncedDate &&
-                    schedule.time == record.syncedTime &&
-                    (schedule.time == null || schedEffDuration == recordEffDuration)
+                val taskScheduleChanged = record != null && (
+                    schedule.date != record.syncedDate ||
+                        schedule.time != record.syncedTime ||
+                        (schedule.time != null && schedEffDuration != recordEffDuration)
+                    )
+                val taskTitleOrStatusChanged = record != null && (
+                    expectedTitle != record.syncedTitle ||
+                        (task.status == TaskStatus.DONE) != record.syncedCompleted
+                    )
+                val taskChanged = taskScheduleChanged || taskTitleOrStatusChanged
 
-                if (record != null && remoteChanged && taskUnchangedSinceSync) {
+                val alreadyMatches = mappedRemote.title == expectedTitle &&
+                    mappedRemote.date == schedule.date &&
+                    mappedRemote.time == schedule.time &&
+                    (schedule.time == null || remoteEffDuration == schedEffDuration)
+
+                if (record != null && remoteChanged && taskChanged) {
+                    if (!alreadyMatches) {
+                        actions.add(
+                            CalendarSyncAction.Conflict(
+                                task = task,
+                                taskKey = key,
+                                eventId = mappedRemote.eventId,
+                                reason = "Both vault task and calendar event changed since last sync"
+                            )
+                        )
+                    }
+                } else if (record != null && remoteScheduleChanged && !taskChanged) {
                     actions.add(
                         CalendarSyncAction.PullFromCalendarToTask(
                             task = task,
@@ -202,7 +241,6 @@ object CalendarSyncPlanner {
                         )
                     )
                 } else {
-                    val expectedTitle = expectedEventTitle(task)
                     val needsUpdate = mappedRemote.title != expectedTitle ||
                         mappedRemote.date != schedule.date ||
                         mappedRemote.time != schedule.time ||
@@ -334,6 +372,8 @@ object CalendarSyncManager {
         var updated = 0
         var deleted = 0
         var pulled = 0
+        var conflicts = 0
+        val syncedAt = System.currentTimeMillis()
 
         for (action in actions) {
             when (action) {
@@ -348,7 +388,8 @@ object CalendarSyncManager {
                             syncedTime = action.time,
                             syncedDurationMinutes = CalendarSyncPlanner.effectiveDuration(action.time, action.durationMinutes),
                             syncedTitle = CalendarSyncPlanner.expectedEventTitle(action.task),
-                            syncedCompleted = action.task.status == TaskStatus.DONE
+                            syncedCompleted = action.task.status == TaskStatus.DONE,
+                            lastSyncedAtMillis = syncedAt
                         )
                         inserted++
                     }
@@ -363,7 +404,8 @@ object CalendarSyncManager {
                         syncedTime = action.time,
                         syncedDurationMinutes = CalendarSyncPlanner.effectiveDuration(action.time, action.durationMinutes),
                         syncedTitle = CalendarSyncPlanner.expectedEventTitle(action.task),
-                        syncedCompleted = action.task.status == TaskStatus.DONE
+                        syncedCompleted = action.task.status == TaskStatus.DONE,
+                        lastSyncedAtMillis = syncedAt
                     )
                     updated++
                 }
@@ -399,16 +441,21 @@ object CalendarSyncManager {
                             syncedTime = action.newTime,
                             syncedDurationMinutes = action.newDurationMinutes,
                             syncedTitle = CalendarSyncPlanner.expectedEventTitle(action.task),
-                            syncedCompleted = action.task.status == TaskStatus.DONE
+                            syncedCompleted = action.task.status == TaskStatus.DONE,
+                            lastSyncedAtMillis = syncedAt
                         )
                         pulled++
                     }
+                }
+                is CalendarSyncAction.Conflict -> {
+                    // Abort conflicting simultaneous edits instead of overwriting either side.
+                    conflicts++
                 }
             }
         }
 
         saveRecords(stateFile, records)
-        CalendarSyncReport(inserted = inserted, updated = updated, deleted = deleted, pulledToVault = pulled)
+        CalendarSyncReport(inserted = inserted, updated = updated, deleted = deleted, pulledToVault = pulled, conflicts = conflicts)
     }
 
     fun openTaskInCalendar(context: Context, task: TaskItem): Boolean {

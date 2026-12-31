@@ -213,4 +213,138 @@ class CalendarSyncPlannerTest {
         )
         assertTrue(actions.isEmpty())
     }
+
+    @Test
+    fun `simultaneous date changes emit conflict instead of overwriting either side`() {
+        val task = TaskItem(
+            id = "t1",
+            stableId = "t-1",
+            title = "Team sync",
+            status = TaskStatus.TODO,
+            scheduledDate = "2026-12-18",
+            scheduledTime = "10:00",
+            durationMinutes = 60,
+            source = TaskSource.YamlFile("Tasks/Team sync.md")
+        )
+        val records = mapOf(
+            "t-1" to CalendarSyncRecord(
+                taskKey = "t-1",
+                eventId = 501L,
+                calendarId = 1L,
+                syncedDate = "2026-12-15",
+                syncedTime = "10:00",
+                syncedDurationMinutes = 60,
+                syncedTitle = "Team sync"
+            )
+        )
+        val remote = mapOf(
+            501L to CalendarRemoteEvent(
+                eventId = 501L,
+                taskKey = "t-1",
+                title = "Team sync",
+                date = "2026-12-20",
+                time = "10:00",
+                durationMinutes = 60,
+                allDay = false
+            )
+        )
+
+        val actions = CalendarSyncPlanner.computeActions(
+            tasks = listOf(task),
+            existingRecords = records,
+            remoteEventsById = remote,
+            removeCompleted = false
+        )
+        val conflict = actions.single() as CalendarSyncAction.Conflict
+        assertEquals("t-1", conflict.taskKey)
+        assertEquals(501L, conflict.eventId)
+    }
+
+    @Test
+    fun `vault title change and calendar date change emit conflict`() {
+        val task = TaskItem(
+            id = "t1",
+            stableId = "t-1",
+            title = "Renamed sync",
+            status = TaskStatus.TODO,
+            scheduledDate = "2026-12-15",
+            scheduledTime = "10:00",
+            durationMinutes = 60,
+            source = TaskSource.YamlFile("Tasks/Team sync.md")
+        )
+        val records = mapOf(
+            "t-1" to CalendarSyncRecord(
+                taskKey = "t-1",
+                eventId = 502L,
+                calendarId = 1L,
+                syncedDate = "2026-12-15",
+                syncedTime = "10:00",
+                syncedDurationMinutes = 60,
+                syncedTitle = "Team sync"
+            )
+        )
+        val remote = mapOf(
+            502L to CalendarRemoteEvent(
+                eventId = 502L,
+                taskKey = "t-1",
+                title = "Team sync",
+                date = "2026-12-19",
+                time = "10:00",
+                durationMinutes = 60,
+                allDay = false
+            )
+        )
+
+        val actions = CalendarSyncPlanner.computeActions(
+            tasks = listOf(task),
+            existingRecords = records,
+            remoteEventsById = remote,
+            removeCompleted = false
+        )
+        assertTrue(actions.single() is CalendarSyncAction.Conflict)
+    }
+
+    @Test
+    fun `identical simultaneous changes converge with no action`() {
+        val task = TaskItem(
+            id = "t1",
+            stableId = "t-1",
+            title = "Team sync",
+            status = TaskStatus.TODO,
+            scheduledDate = "2026-12-20",
+            scheduledTime = "11:00",
+            durationMinutes = 60,
+            source = TaskSource.YamlFile("Tasks/Team sync.md")
+        )
+        val records = mapOf(
+            "t-1" to CalendarSyncRecord(
+                taskKey = "t-1",
+                eventId = 503L,
+                calendarId = 1L,
+                syncedDate = "2026-12-15",
+                syncedTime = "10:00",
+                syncedDurationMinutes = 60,
+                syncedTitle = "Team sync"
+            )
+        )
+        val remote = mapOf(
+            503L to CalendarRemoteEvent(
+                eventId = 503L,
+                taskKey = "t-1",
+                title = "Team sync",
+                date = "2026-12-20",
+                time = "11:00",
+                durationMinutes = 60,
+                allDay = false
+            )
+        )
+
+        val actions = CalendarSyncPlanner.computeActions(
+            tasks = listOf(task),
+            existingRecords = records,
+            remoteEventsById = remote,
+            removeCompleted = false
+        )
+        assertTrue(actions.isEmpty())
+    }
 }

@@ -11,6 +11,8 @@ import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 private val Context.dataStore by preferencesDataStore(name = "taskutil_prefs")
 
@@ -29,7 +31,9 @@ data class AppPreferencesState(
     val calendarSyncEnabled: Boolean = false,
     val selectedCalendarId: Long? = null,
     val selectedCalendarName: String? = null,
-    val removeCompletedFromCalendar: Boolean = false
+    val removeCompletedFromCalendar: Boolean = false,
+    val projectIcons: Map<String, String> = emptyMap(),
+    val projectColors: Map<String, String> = emptyMap()
 )
 
 class VaultPreferences(private val context: Context) {
@@ -50,6 +54,8 @@ class VaultPreferences(private val context: Context) {
         val SELECTED_GCAL_ID = longPreferencesKey("selected_gcal_id")
         val SELECTED_GCAL_NAME = stringPreferencesKey("selected_gcal_name")
         val REMOVE_COMPLETED_FROM_CAL = booleanPreferencesKey("remove_completed_from_calendar")
+        val PROJECT_ICONS_JSON = stringPreferencesKey("project_icons_json")
+        val PROJECT_COLORS_JSON = stringPreferencesKey("project_colors_json")
         fun widgetSpaceKey(appWidgetId: Int) = stringPreferencesKey("widget_space_$appWidgetId")
     }
 
@@ -69,7 +75,13 @@ class VaultPreferences(private val context: Context) {
             calendarSyncEnabled = prefs[Keys.GCAL_SYNC_ENABLED] ?: false,
             selectedCalendarId = prefs[Keys.SELECTED_GCAL_ID],
             selectedCalendarName = prefs[Keys.SELECTED_GCAL_NAME],
-            removeCompletedFromCalendar = prefs[Keys.REMOVE_COMPLETED_FROM_CAL] ?: false
+            removeCompletedFromCalendar = prefs[Keys.REMOVE_COMPLETED_FROM_CAL] ?: false,
+            projectIcons = prefs[Keys.PROJECT_ICONS_JSON]?.let { raw ->
+                runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+            } ?: emptyMap(),
+            projectColors = prefs[Keys.PROJECT_COLORS_JSON]?.let { raw ->
+                runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+            } ?: emptyMap()
         )
     }
 
@@ -132,6 +144,17 @@ class VaultPreferences(private val context: Context) {
         }
     }
 
+    suspend fun claimDailyBriefingForDate(date: String): Boolean {
+        var claimed = false
+        context.dataStore.edit { prefs ->
+            if (prefs[Keys.LAST_DAILY_BRIEFING_DATE] != date) {
+                prefs[Keys.LAST_DAILY_BRIEFING_DATE] = date
+                claimed = true
+            }
+        }
+        return claimed
+    }
+
     suspend fun setCalendarSync(
         enabled: Boolean,
         calendarId: Long?,
@@ -155,6 +178,49 @@ class VaultPreferences(private val context: Context) {
     suspend fun setWidgetSpaceSlug(appWidgetId: Int, slug: String) {
         context.dataStore.edit { prefs ->
             prefs[Keys.widgetSpaceKey(appWidgetId)] = slug
+        }
+    }
+
+    suspend fun setProjectIcon(projectName: String, icon: String?) {
+        val key = projectName.trim().lowercase()
+        if (key.isEmpty()) return
+        val cleaned = icon?.trim()?.takeIf { it.isNotEmpty() }
+        context.dataStore.edit { prefs ->
+            val current = prefs[Keys.PROJECT_ICONS_JSON]?.let { raw ->
+                runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+            }?.toMutableMap() ?: mutableMapOf()
+            if (cleaned != null) {
+                current[key] = cleaned
+            } else {
+                current.remove(key)
+            }
+            if (current.isEmpty()) {
+                prefs.remove(Keys.PROJECT_ICONS_JSON)
+            } else {
+                prefs[Keys.PROJECT_ICONS_JSON] = Json.encodeToString(current)
+            }
+        }
+    }
+
+    suspend fun setProjectSettings(projectName: String, colorHex: String?, icon: String?) {
+        val key = projectName.trim().lowercase()
+        if (key.isEmpty()) return
+        val cleanColor = colorHex?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanIcon = icon?.trim()?.takeIf { it.isNotEmpty() }
+        context.dataStore.edit { prefs ->
+            val colors = prefs[Keys.PROJECT_COLORS_JSON]?.let { raw ->
+                runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+            }?.toMutableMap() ?: mutableMapOf()
+            if (cleanColor != null) colors[key] = cleanColor else colors.remove(key)
+            if (colors.isEmpty()) prefs.remove(Keys.PROJECT_COLORS_JSON)
+            else prefs[Keys.PROJECT_COLORS_JSON] = Json.encodeToString(colors)
+
+            val icons = prefs[Keys.PROJECT_ICONS_JSON]?.let { raw ->
+                runCatching { Json.decodeFromString<Map<String, String>>(raw) }.getOrDefault(emptyMap())
+            }?.toMutableMap() ?: mutableMapOf()
+            if (cleanIcon != null) icons[key] = cleanIcon else icons.remove(key)
+            if (icons.isEmpty()) prefs.remove(Keys.PROJECT_ICONS_JSON)
+            else prefs[Keys.PROJECT_ICONS_JSON] = Json.encodeToString(icons)
         }
     }
 

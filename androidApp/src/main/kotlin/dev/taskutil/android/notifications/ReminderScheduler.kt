@@ -198,6 +198,16 @@ object ReminderScheduler {
         return !now.isBefore(targetToday) && now.isBefore(targetToday.plusHours(2))
     }
 
+    suspend fun tryClaimFallbackBriefing(
+        now: LocalDateTime,
+        hour: Int,
+        minute: Int,
+        claimDate: suspend (String) -> Boolean
+    ): Boolean {
+        if (!shouldSendFallbackBriefing(now, hour, minute, lastSentDate = null)) return false
+        return claimDate(now.toLocalDate().toString())
+    }
+
     fun scheduleTestReminder(context: Context, delayMillis: Long = 5_000L) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = reminderIntent(context, TEST_REMINDER_TASK_ID, "TaskUtil Test Reminder", "TaskUtil")
