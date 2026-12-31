@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Repeat
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -101,7 +102,8 @@ fun TasksScreen(
     onClearSelection: () -> Unit,
     onBulkComplete: () -> Unit,
     onBulkUpdate: (TaskMutation) -> Unit,
-    onBulkDelete: () -> Unit
+    onBulkDelete: () -> Unit,
+    onSaveProjectSettings: (String, String?, String?) -> Unit = { _, _, _ -> }
 ) {
     if (!state.hasVaultConnected) {
         VaultConnectPlaceholder(onPickVault = onPickVault)
@@ -110,6 +112,16 @@ fun TasksScreen(
 
     val projectColorMap = remember(state.projects) {
         state.projects.associate { it.name.lowercase() to parseHexColor(it.colorHex) }
+    }
+    val projectIconMap = remember(state.projects, state.projectSummaries) {
+        buildMap {
+            state.projects.forEach { proj ->
+                if (!proj.icon.isNullOrBlank()) put(proj.name.lowercase(), proj.icon!!)
+            }
+            state.projectSummaries.forEach { bucket ->
+                if (!bucket.icon.isNullOrBlank()) put(bucket.name.lowercase(), bucket.icon!!)
+            }
+        }
     }
     val childrenByParent = remember(state.allTasks) {
         state.allTasks.filter { !it.parent.isNullOrBlank() }
@@ -120,6 +132,7 @@ fun TasksScreen(
     var showFiltersBox by remember { mutableStateOf(false) }
     var showBulkDatePicker by remember { mutableStateOf(false) }
     var showBulkPriorityMenu by remember { mutableStateOf(false) }
+    var showProjectSettings by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier
@@ -221,7 +234,7 @@ fun TasksScreen(
         OutlinedTextField(
             value = state.searchQuery,
             onValueChange = onSearchChange,
-            placeholder = { Text("Search or Query") },
+            placeholder = { Text("Filter tasks or query (due:today, #tag)") },
             leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
             trailingIcon = {
                 if (state.searchQuery.isNotEmpty()) {
@@ -266,10 +279,10 @@ fun TasksScreen(
                         modifier = Modifier.size(18.dp)
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .size(10.dp)
-                        .background(projColor, RectangleShape)
+                UiProjectIcon(
+                    color = projColor,
+                    icon = projectIconMap[projName.lowercase()],
+                    boxSize = 18.dp
                 )
                 Text(
                     text = projName.uppercase(),
@@ -281,6 +294,17 @@ fun TasksScreen(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
+                IconButton(
+                    onClick = { showProjectSettings = true },
+                    modifier = Modifier.size(28.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Settings,
+                        contentDescription = "Project settings",
+                        tint = UiTokens.TextSecondary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
 
@@ -540,15 +564,53 @@ fun TasksScreen(
         }
 
         if (state.filteredTasks.isEmpty()) {
+            val isFiltered = state.searchQuery.isNotBlank() || activeFilterCount > 0
+            val emptyTitle = if (isFiltered) {
+                "No matching tasks"
+            } else {
+                "Nothing in ${state.activeSpace?.name ?: "All Tasks"}"
+            }
+            val emptyHint = if (isFiltered) {
+                "Clear your search or adjust the active filters to see tasks."
+            } else {
+                "Tap + to capture a task into this view."
+            }
             Box(
-                modifier = Modifier.fillMaxSize(),
-                contentAlignment = Alignment.Center
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 16.dp, vertical = 24.dp),
+                contentAlignment = Alignment.TopCenter
             ) {
-                Text(
-                    text = "No tasks in ${state.activeSpace?.name ?: "All"}",
-                    style = MaterialTheme.typography.bodyLarge,
-                    color = UiTokens.TextSecondary
-                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(IntrinsicSize.Min)
+                        .background(UiTokens.Layer01, RectangleShape)
+                        .border(UiTokens.BorderWidth, UiTokens.BorderSubtle, RectangleShape)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .width(UiTokens.AccentBarWidth)
+                            .fillMaxHeight()
+                            .background(UiTokens.Interactive)
+                    )
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = emptyTitle,
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = UiTokens.TextPrimary
+                        )
+                        Text(
+                            text = emptyHint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = UiTokens.TextSecondary
+                        )
+                    }
+                }
             }
         } else {
             val showHeaders = state.taskSections.size > 1 ||
@@ -620,6 +682,7 @@ fun TasksScreen(
                             TaskCard(
                                 task = task,
                                 projectColor = task.project?.let { projectColorMap[it.lowercase()] },
+                                projectIcon = task.project?.let { projectIconMap[it.lowercase()] },
                                 subtasks = distinctSubtasks,
                                 expanded = isExpanded,
                                 isSelected = isSelected,
@@ -673,6 +736,19 @@ fun TasksScreen(
             }
         )
     }
+
+    if (showProjectSettings && state.isInsideProjectView && !state.selectedProject.isNullOrBlank()) {
+        val projName = state.selectedProject!!
+        val currentHex = state.projects.firstOrNull { it.name.equals(projName, ignoreCase = true) }?.colorHex
+            ?: state.projectSummaries.firstOrNull { it.name.equals(projName, ignoreCase = true) }?.colorHex
+        UiProjectSettingsSheet(
+            projectName = projName,
+            currentColorHex = currentHex,
+            currentIcon = projectIconMap[projName.lowercase()],
+            onDismiss = { showProjectSettings = false },
+            onSave = { colorHex, icon -> onSaveProjectSettings(projName, colorHex, icon) }
+        )
+    }
 }
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
@@ -680,6 +756,7 @@ fun TasksScreen(
 fun TaskCard(
     task: TaskItem,
     projectColor: Color?,
+    projectIcon: String? = null,
     subtasks: List<TaskItem> = emptyList(),
     expanded: Boolean = false,
     isSelected: Boolean = false,
@@ -798,10 +875,10 @@ fun TaskCard(
                                         .align(Alignment.CenterVertically)
                                         .clickable { onClickProject(task.project!!) }
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .background(projectColor ?: UiTokens.Interactive, RectangleShape)
+                                    UiProjectIcon(
+                                        color = projectColor ?: UiTokens.Interactive,
+                                        icon = projectIcon,
+                                        boxSize = 13.dp
                                     )
                                     Spacer(Modifier.width(4.dp))
                                     Text(
@@ -995,8 +1072,13 @@ fun VaultConnectPlaceholder(onPickVault: () -> Unit) {
                 tint = UiTokens.InteractiveOnDark
             )
             Spacer(Modifier.height(16.dp))
+            UiSectionEyebrow(
+                text = "Local-first Markdown Vault",
+                color = UiTokens.InteractiveOnDark
+            )
+            Spacer(Modifier.height(6.dp))
             Text(
-                text = "Connect Your Vault",
+                text = "Open your vault",
                 style = MaterialTheme.typography.headlineSmall,
                 color = UiTokens.TextPrimary,
                 fontWeight = FontWeight.SemiBold
@@ -1013,7 +1095,7 @@ fun VaultConnectPlaceholder(onPickVault: () -> Unit) {
                 shape = RectangleShape,
                 colors = uiPrimaryButtonColors()
             ) {
-                Text("Choose Vault Folder")
+                Text("Choose vault folder")
             }
         }
     }

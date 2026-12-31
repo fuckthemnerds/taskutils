@@ -30,6 +30,7 @@ import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -70,16 +71,24 @@ fun SettingsScreen(
     val lifecycleOwner = LocalLifecycleOwner.current
     var hasNotifPerm by remember { mutableStateOf(NotificationHelper.hasNotificationPermission(context)) }
     var canExactAlarms by remember { mutableStateOf(ReminderScheduler.canScheduleExactAlarms(context)) }
+    var hasCalPerms by remember { mutableStateOf(CalendarSyncManager.hasCalendarPermissions(context)) }
 
     androidx.compose.runtime.DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
                 hasNotifPerm = NotificationHelper.hasNotificationPermission(context)
                 canExactAlarms = ReminderScheduler.canScheduleExactAlarms(context)
+                hasCalPerms = CalendarSyncManager.hasCalendarPermissions(context)
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(hasCalPerms) {
+        if (hasCalPerms && state.availableCalendars.isEmpty()) {
+            onRefreshCalendars()
+        }
     }
 
     var inlineFileInput by remember(state.preferences.defaultInlineFile) {
@@ -111,6 +120,7 @@ fun SettingsScreen(
     ) { grants ->
         val readOk = grants[Manifest.permission.READ_CALENDAR] == true
         val writeOk = grants[Manifest.permission.WRITE_CALENDAR] == true
+        hasCalPerms = CalendarSyncManager.hasCalendarPermissions(context)
         if (readOk && writeOk) {
             onRefreshCalendars()
             onConfigureCalendarSync(
@@ -123,7 +133,6 @@ fun SettingsScreen(
     }
 
     val hasAllFiles = AndroidVaultStorageFactory.hasAllFilesAccess()
-    val hasCalPerms = CalendarSyncManager.hasCalendarPermissions(context)
 
     Column(
         modifier = Modifier
@@ -340,16 +349,16 @@ fun SettingsScreen(
             elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Device calendar Integration", style = MaterialTheme.typography.titleMedium, color = UiTokens.TextPrimary)
+                Text("Calendar Sync (Google / Device)", style = MaterialTheme.typography.titleMedium, color = UiTokens.TextPrimary)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
-                        Text("2-Way Device calendar Sync", style = MaterialTheme.typography.bodyMedium, color = UiTokens.TextPrimary)
+                        Text("2-Way Calendar Sync", style = MaterialTheme.typography.bodyMedium, color = UiTokens.TextPrimary)
                         Text(
-                            "Syncs dated/timed tasks with your phone's Device calendar via CalendarContract",
+                            "Syncs dated/timed tasks with Google Calendar or any device calendar via CalendarContract",
                             style = MaterialTheme.typography.bodySmall,
                             color = UiTokens.TextSecondary
                         )
@@ -453,14 +462,20 @@ fun SettingsScreen(
                         )
                     }
 
-                    if (state.preferences.selectedCalendarId != null) {
-                        Button(
-                            onClick = onSyncCalendarNow,
-                            shape = RectangleShape,
-                            colors = uiPrimaryButtonColors()
-                        ) {
-                            Text("Sync Device calendar Now")
-                        }
+                    Button(
+                        onClick = onSyncCalendarNow,
+                        enabled = state.preferences.selectedCalendarId != null,
+                        shape = RectangleShape,
+                        colors = uiPrimaryButtonColors()
+                    ) {
+                        Text("Sync Calendar Now")
+                    }
+                    if (state.preferences.selectedCalendarId == null) {
+                        Text(
+                            text = "Select a target calendar above to sync",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = UiTokens.TextSecondary
+                        )
                     }
                     state.lastCalendarSyncSummary?.let { summary ->
                         Text(

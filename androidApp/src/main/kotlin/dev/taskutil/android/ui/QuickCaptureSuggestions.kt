@@ -28,6 +28,7 @@ data class QuickCaptureSuggestion(
     val insertText: String,
     val count: Int? = null,
     val colorHex: String? = null,
+    val icon: String? = null,
     val subtitle: String? = null
 )
 
@@ -129,37 +130,49 @@ object QuickCaptureSuggestions {
             }
 
             SuggestionKind.PROJECT -> {
+                data class ProjSug(val name: String, val colorHex: String?, val icon: String?, val count: Int)
                 val summaryMap = projectSummaries.associateBy { it.name.lowercase() }
-                val merged = linkedMapOf<String, Triple<String, String?, Int>>()
+                val merged = linkedMapOf<String, ProjSug>()
                 projects.forEach { proj ->
                     val bucket = summaryMap[proj.name.lowercase()]
                     val count = bucket?.let { it.openCount + it.completedCount } ?: 0
-                    merged[proj.name.lowercase()] = Triple(proj.name, proj.colorHex ?: bucket?.colorHex, count)
+                    merged[proj.name.lowercase()] = ProjSug(
+                        name = proj.name,
+                        colorHex = proj.colorHex ?: bucket?.colorHex,
+                        icon = bucket?.icon ?: proj.icon,
+                        count = count
+                    )
                 }
                 projectSummaries.forEach { bucket ->
                     val key = bucket.name.lowercase()
                     if (!merged.containsKey(key)) {
-                        merged[key] = Triple(bucket.name, bucket.colorHex, bucket.openCount + bucket.completedCount)
+                        merged[key] = ProjSug(
+                            name = bucket.name,
+                            colorHex = bucket.colorHex,
+                            icon = bucket.icon,
+                            count = bucket.openCount + bucket.completedCount
+                        )
                     }
                 }
                 merged.values
-                    .filter { (name, _, _) -> q.isEmpty() || name.contains(q, ignoreCase = true) }
+                    .filter { q.isEmpty() || it.name.contains(q, ignoreCase = true) }
                     .sortedWith(
-                        compareByDescending<Triple<String, String?, Int>> { it.third }
-                            .thenBy { it.first.lowercase() }
+                        compareByDescending<ProjSug> { it.count }
+                            .thenBy { it.name.lowercase() }
                     )
                     .take(maxItems)
-                    .map { (name, colorHex, count) ->
+                    .map { entry ->
                         val insert = when {
-                            span.trigger.endsWith("[[") || name.contains(' ') -> "[[$name]]"
-                            else -> "+$name"
+                            span.trigger.endsWith("[[") || entry.name.contains(' ') -> "[[${entry.name}]]"
+                            else -> "+${entry.name}"
                         }
                         QuickCaptureSuggestion(
                             kind = SuggestionKind.PROJECT,
-                            label = name,
+                            label = entry.name,
                             insertText = insert,
-                            count = count.takeIf { it > 0 },
-                            colorHex = colorHex
+                            count = entry.count.takeIf { it > 0 },
+                            colorHex = entry.colorHex,
+                            icon = entry.icon
                         )
                     }
             }

@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
@@ -68,7 +69,8 @@ fun ProjectsScreen(
     onEditSpace: (SpaceDefinition) -> Unit,
     onDeleteSpace: (String) -> Unit,
     onOpenTagTasks: (String) -> Unit,
-    onOpenContextTasks: (String) -> Unit
+    onOpenContextTasks: (String) -> Unit,
+    onSaveProjectSettings: (String, String?, String?) -> Unit = { _, _, _ -> }
 ) {
     if (!state.hasVaultConnected) {
         VaultConnectPlaceholder(onPickVault = onPickVault)
@@ -78,6 +80,7 @@ fun ProjectsScreen(
     var searchQuery by remember { mutableStateOf("") }
     val expandedProjects = remember { mutableStateMapOf<String, Boolean>() }
     val expandedSpaces = remember { mutableStateMapOf<String, Boolean>() }
+    var settingsProject by remember { mutableStateOf<MetadataBucket?>(null) }
 
     val q = searchQuery.trim()
     val filteredProjects = remember(state.projectSummaries, q) {
@@ -166,6 +169,7 @@ fun ProjectsScreen(
                                 previewTasks = openTasksByProject[bucket.name.lowercase()].orEmpty().take(4),
                                 expanded = isExpanded,
                                 onToggleExpand = { expandedProjects[bucket.name] = !isExpanded },
+                                onOpenSettings = { settingsProject = bucket },
                                 onOpenTasks = { onOpenProjectTasks(bucket.name) },
                                 onOpenKanban = { onOpenProjectKanban(bucket.name) }
                             )
@@ -317,6 +321,16 @@ fun ProjectsScreen(
             }
         }
     }
+
+    settingsProject?.let { bucket ->
+        UiProjectSettingsSheet(
+            projectName = bucket.name,
+            currentColorHex = bucket.colorHex,
+            currentIcon = bucket.icon,
+            onDismiss = { settingsProject = null },
+            onSave = { colorHex, icon -> onSaveProjectSettings(bucket.name, colorHex, icon) }
+        )
+    }
 }
 
 @Composable
@@ -325,6 +339,7 @@ private fun ExpandableProjectRow(
     previewTasks: List<TaskItem>,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenTasks: () -> Unit,
     onOpenKanban: () -> Unit
 ) {
@@ -365,10 +380,11 @@ private fun ExpandableProjectRow(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(dotColor, RectangleShape)
+                    UiProjectIcon(
+                        color = dotColor,
+                        icon = bucket.icon,
+                        boxSize = 18.dp,
+                        modifier = Modifier.clickable(onClick = onOpenSettings)
                     )
                     Spacer(Modifier.width(8.dp))
                     Text(
@@ -377,8 +393,21 @@ private fun ExpandableProjectRow(
                         fontWeight = FontWeight.Medium,
                         color = UiTokens.TextPrimary,
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
                     )
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(
+                        onClick = onOpenSettings,
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Settings,
+                            contentDescription = "Project settings",
+                            tint = UiTokens.TextSecondary,
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
 
                 Row(
@@ -461,13 +490,21 @@ private fun ExpandableProjectRow(
                 if (previewTasks.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         previewTasks.forEach { task ->
-                            Text(
-                                text = "• ${task.title}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = UiTokens.TextPrimary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                UiTaskStatusBox(
+                                    status = task.status,
+                                    boxSize = 12.dp,
+                                    onStatusChange = null
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = task.title,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = UiTokens.TextPrimary,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
                     }
                 }

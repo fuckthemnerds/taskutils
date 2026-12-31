@@ -74,6 +74,16 @@ fun KanbanScreen(
     val projectColorMap = remember(state.projects) {
         state.projects.associate { it.name.lowercase() to parseHexColor(it.colorHex) }
     }
+    val projectIconMap = remember(state.projects, state.projectSummaries) {
+        buildMap {
+            state.projects.forEach { proj ->
+                if (!proj.icon.isNullOrBlank()) put(proj.name.lowercase(), proj.icon!!)
+            }
+            state.projectSummaries.forEach { bucket ->
+                if (!bucket.icon.isNullOrBlank()) put(bucket.name.lowercase(), bucket.icon!!)
+            }
+        }
+    }
     val collapsedCols = remember { mutableStateMapOf<String, Boolean>() }
 
     Column(
@@ -151,6 +161,8 @@ fun KanbanScreen(
                 KanbanColumnView(
                     column = column,
                     projectColorMap = projectColorMap,
+                    projectIconMap = projectIconMap,
+                    isProjectGrouped = state.kanbanGroupBy == KanbanGroupBy.PROJECT,
                     collapsed = isCollapsed,
                     onToggleCollapse = { collapsedCols[column.key] = !isCollapsed },
                     canMoveLeft = prevCol != null,
@@ -224,6 +236,8 @@ private fun mutationForColumn(groupBy: KanbanGroupBy, target: KanbanColumn): Tas
 fun KanbanColumnView(
     column: KanbanColumn,
     projectColorMap: Map<String, Color>,
+    projectIconMap: Map<String, String> = emptyMap(),
+    isProjectGrouped: Boolean = false,
     collapsed: Boolean = false,
     onToggleCollapse: () -> Unit = {},
     canMoveLeft: Boolean,
@@ -292,10 +306,10 @@ fun KanbanColumnView(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                         if (column.colorHex != null) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .background(parseHexColor(column.colorHex), RectangleShape)
+                            UiProjectIcon(
+                                color = parseHexColor(column.colorHex),
+                                icon = if (isProjectGrouped) projectIconMap[column.key.lowercase()] else null,
+                                boxSize = 14.dp
                             )
                             Spacer(Modifier.width(8.dp))
                         }
@@ -394,14 +408,11 @@ fun KanbanColumnView(
                                         Column(modifier = Modifier.weight(1f)) {
                                             if (!task.project.isNullOrBlank()) {
                                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .size(7.dp)
-                                                            .background(
-                                                                projectColorMap[task.project!!.lowercase()]
-                                                                    ?: UiTokens.Interactive,
-                                                                RectangleShape
-                                                            )
+                                                    UiProjectIcon(
+                                                        color = projectColorMap[task.project!!.lowercase()]
+                                                            ?: UiTokens.Interactive,
+                                                        icon = projectIconMap[task.project!!.lowercase()],
+                                                        boxSize = 13.dp
                                                     )
                                                     Spacer(Modifier.width(4.dp))
                                                     Text(

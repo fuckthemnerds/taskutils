@@ -135,7 +135,12 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
     init {
         viewModelScope.launch {
             prefs.stateFlow.collect { prefState ->
-                _uiState.update { it.copy(preferences = prefState) }
+                _uiState.update { prev ->
+                    val projPrefsChanged = prev.preferences.projectIcons != prefState.projectIcons ||
+                        prev.preferences.projectColors != prefState.projectColors
+                    val next = prev.copy(preferences = prefState)
+                    if (projPrefsChanged) recomputeDerived(next, recomputeCatalogs = true) else next
+                }
                 val sig = computeSignature(prefState)
                 if (AndroidVaultStorageFactory.hasVaultConfigured(prefState) && sig != currentStorageSignature) {
                     val cached = withContext(Dispatchers.IO) {
@@ -954,10 +959,50 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun setProjectIcon(projectName: String, icon: String?) {
+        val currentColor = _uiState.value.projects.firstOrNull {
+            it.name.equals(projectName, ignoreCase = true)
+        }?.colorHex
+        setProjectSettings(projectName, currentColor, icon)
+    }
+
+    fun setProjectSettings(projectName: String, colorHex: String?, icon: String?) {
+        val cleanColor = colorHex?.trim()?.takeIf { it.isNotEmpty() }
+        val cleanIcon = icon?.trim()?.takeIf { it.isNotEmpty() }
+        viewModelScope.launch {
+            prefs.setProjectSettings(projectName, cleanColor, cleanIcon)
+            val service = currentService
+            val hasVaultProject = _uiState.value.projects.any {
+                it.name.equals(projectName, ignoreCase = true)
+            }
+            if (service != null && hasVaultProject) {
+                withContext(Dispatchers.IO) {
+                    runCatching {
+                        service.updateProjectSettings(projectName, cleanColor, cleanIcon)
+                    }
+                }.onSuccess { updated ->
+                    if (updated) {
+                        applySnapshotToState(service.getSnapshot())
+                    }
+                }
+            }
+        }
+    }
+
     fun refreshAvailableCalendars() {
         viewModelScope.launch {
             val cals = CalendarSyncManager.listWritableCalendars(getApplication())
             _uiState.update { it.copy(availableCalendars = cals) }
+            val prefState = _uiState.value.preferences
+            if (prefState.calendarSyncEnabled && prefState.selectedCalendarId == null && cals.isNotEmpty()) {
+                val defaultCal = cals.first()
+                prefs.setCalendarSync(
+                    enabled = true,
+                    calendarId = defaultCal.id,
+                    calendarName = defaultCal.displayName,
+                    removeCompleted = prefState.removeCompletedFromCalendar
+                )
+            }
         }
     }
 
@@ -1103,21 +1148,58 @@ class TaskUtilViewModel(application: Application) : AndroidViewModel(application
             ascending = space?.primaryTaskSection?.groupSortAscending
         )
 
+        val mergedProjects = if (state.preferences.projectIcons.isEmpty() && state.preferences.projectColors.isEmpty()) {
+            state.projects
+        } else {
+            state.projects.map { proj ->
+                val key = proj.name.lowercase()
+                val iconOverride = state.preferences.projectIcons[key]
+                val colorOverride = state.preferences.projectColors[key]
+                proj.copy(
+                    colorHex = colorOverride ?: proj.colorHex,
+                    icon = iconOverride ?: proj.icon
+                )
+            }
+        }
+
         val kanban = if (recomputeCatalogs) {
             TaskQueryEngine.buildKanban(
                 tasks = state.allTasks,
-                projects = state.projects,
+                projects = mergedProjects,
                 groupBy = state.kanbanGroupBy,
                 projectFilter = state.selectedProject,
                 includeCompleted = true
             )
         } else state.kanbanColumns
 
+        val summaries = if (recomputeCatalogs) {
+            TaskQueryEngine.summarizeProjects(state.allTasks, mergedProjects).map { bucket ->
+                val key = bucket.name.lowercase()
+                val iconOverride = state.preferences.projectIcons[key]
+                val colorOverride = state.preferences.projectColors[key]
+                bucket.copy(
+                    colorHex = colorOverride ?: bucket.colorHex,
+                    icon = iconOverride ?: bucket.icon
+                )
+            }
+        } else {
+            state.projectSummaries.map { bucket ->
+                val key = bucket.name.lowercase()
+                val iconOverride = state.preferences.projectIcons[key]
+                val colorOverride = state.preferences.projectColors[key]
+                bucket.copy(
+                    colorHex = colorOverride ?: bucket.colorHex,
+                    icon = iconOverride ?: bucket.icon
+                )
+            }
+        }
+
         return state.copy(
+            projects = mergedProjects,
             filteredTasks = finalFiltered,
             taskSections = sections,
             kanbanColumns = kanban,
-            projectSummaries = if (recomputeCatalogs) TaskQueryEngine.summarizeProjects(state.allTasks, state.projects) else state.projectSummaries,
+            projectSummaries = summaries,
             tagSummaries = if (recomputeCatalogs) TaskQueryEngine.summarizeTags(state.allTasks) else state.tagSummaries,
             contextSummaries = if (recomputeCatalogs) TaskQueryEngine.summarizeContexts(state.allTasks) else state.contextSummaries,
             queryParseError = dslError

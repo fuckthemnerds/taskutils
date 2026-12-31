@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
@@ -39,11 +37,9 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -84,22 +80,16 @@ import java.time.temporal.TemporalAdjusters
 
 private enum class QuickDateTarget {
     DUE,
-    SCHEDULED,
-    START,
     REMINDER
 }
 
 private enum class ExtraQuickProperty(val menuLabel: String) {
     DESCRIPTION("Description"),
     REMINDER("Reminder"),
-    SCHEDULED("Scheduled Date"),
-    START("Start Date"),
     DURATION("Duration"),
     RECURRENCE("Repeat / Recurrence"),
     TAGS("Tags (#)"),
-    CONTEXTS("Contexts (@)"),
-    ON_COMPLETION("On Completion"),
-    SAVE_FORMAT("Save Format")
+    CONTEXTS("Contexts (@)")
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -124,8 +114,8 @@ fun QuickCaptureSheet(
     onOpenTag: (String) -> Unit = {},
     onSearchInTasks: (String) -> Unit = {}
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val focusRequester = remember { FocusRequester() }
+    val descriptionFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
 
     var showSearchAbove by remember { mutableStateOf(false) }
@@ -150,6 +140,8 @@ fun QuickCaptureSheet(
     var useInline by remember { mutableStateOf(defaultInline) }
 
     val revealedExtras = remember { mutableStateListOf<ExtraQuickProperty>() }
+    var activeExtraMenu by remember { mutableStateOf<ExtraQuickProperty?>(null) }
+    var focusDescriptionPending by remember { mutableStateOf(false) }
     var tagSearch by remember { mutableStateOf("") }
     var contextSearch by remember { mutableStateOf("") }
 
@@ -166,6 +158,17 @@ fun QuickCaptureSheet(
         runCatching {
             focusRequester.requestFocus()
             keyboardController?.show()
+        }
+    }
+
+    LaunchedEffect(focusDescriptionPending) {
+        if (focusDescriptionPending) {
+            delay(60)
+            runCatching {
+                descriptionFocusRequester.requestFocus()
+                keyboardController?.show()
+            }
+            focusDescriptionPending = false
         }
     }
 
@@ -216,19 +219,11 @@ fun QuickCaptureSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RectangleShape,
-        containerColor = UiTokens.Layer01,
-        contentColor = UiTokens.TextPrimary,
-        dragHandle = { UiModalDragHandle() }
-    ) {
+    UiSheetOverlay(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -324,181 +319,185 @@ fun QuickCaptureSheet(
                 }
             }
 
-            // Unified Omnibar Composer Box ("Quick add or search")
-            UiBoxSection {
+            // Unified Omnibar Composer ("Quick add or search") directly on sheet surface
+            OutlinedTextField(
+                value = inputValue,
+                onValueChange = { inputValue = it },
+                placeholder = { Text("Quick add or search") },
+                trailingIcon = {
+                    if (inputValue.text.isNotEmpty()) {
+                        IconButton(
+                            onClick = { inputValue = TextFieldValue("", TextRange.Zero) },
+                            modifier = Modifier.size(24.dp)
+                        ) {
+                            Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(15.dp))
+                        }
+                    }
+                },
+                singleLine = false,
+                maxLines = 4,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (input.isNotBlank()) {
+                            submitNewTask(
+                                input = input,
+                                today = today,
+                                selectedStatus = selectedStatus,
+                                description = description,
+                                selectedDue = selectedDue,
+                                selectedDueTime = selectedDueTime,
+                                selectedScheduled = selectedScheduled,
+                                selectedStart = selectedStart,
+                                selectedReminderAt = selectedReminderAt,
+                                selectedDuration = selectedDuration,
+                                selectedProject = selectedProject,
+                                selectedPriority = selectedPriority,
+                                selectedTags = selectedTags,
+                                selectedContexts = selectedContexts,
+                                selectedRecurrenceRRule = selectedRecurrenceRRule,
+                                selectedOnCompletion = selectedOnCompletion,
+                                useInline = useInline,
+                                defaultInlineFile = defaultInlineFile,
+                                onCreate = onCreate
+                            )
+                        }
+                    }
+                ),
+                shape = RectangleShape,
+                colors = uiTextFieldColors(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(focusRequester)
+            )
+
+            val showDescField = ExtraQuickProperty.DESCRIPTION in revealedExtras || description.isNotEmpty()
+            if (showDescField) {
                 OutlinedTextField(
-                    value = inputValue,
-                    onValueChange = { inputValue = it },
-                    placeholder = { Text("Quick add or search") },
+                    value = description,
+                    onValueChange = {
+                        description = it
+                        if (it.isNotBlank() && useInline) {
+                            useInline = false
+                        }
+                    },
+                    placeholder = { Text("Description…") },
                     trailingIcon = {
-                        if (inputValue.text.isNotEmpty()) {
+                        if (description.isEmpty()) {
                             IconButton(
-                                onClick = { inputValue = TextFieldValue("", TextRange.Zero) },
+                                onClick = { revealedExtras.remove(ExtraQuickProperty.DESCRIPTION) },
                                 modifier = Modifier.size(24.dp)
                             ) {
-                                Icon(Icons.Default.Close, contentDescription = "Clear", modifier = Modifier.size(15.dp))
+                                Icon(Icons.Default.Close, contentDescription = "Hide description", modifier = Modifier.size(14.dp))
                             }
                         }
                     },
                     singleLine = false,
-                    maxLines = 4,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            if (input.isNotBlank()) {
-                                submitNewTask(
-                                    input = input,
-                                    today = today,
-                                    selectedStatus = selectedStatus,
-                                    description = description,
-                                    selectedDue = selectedDue,
-                                    selectedDueTime = selectedDueTime,
-                                    selectedScheduled = selectedScheduled,
-                                    selectedStart = selectedStart,
-                                    selectedReminderAt = selectedReminderAt,
-                                    selectedDuration = selectedDuration,
-                                    selectedProject = selectedProject,
-                                    selectedPriority = selectedPriority,
-                                    selectedTags = selectedTags,
-                                    selectedContexts = selectedContexts,
-                                    selectedRecurrenceRRule = selectedRecurrenceRRule,
-                                    selectedOnCompletion = selectedOnCompletion,
-                                    useInline = useInline,
-                                    defaultInlineFile = defaultInlineFile,
-                                    onCreate = onCreate
-                                )
-                            }
-                        }
-                    ),
+                    minLines = 2,
+                    maxLines = 5,
                     shape = RectangleShape,
                     colors = uiTextFieldColors(),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .focusRequester(focusRequester)
+                        .focusRequester(descriptionFocusRequester)
                 )
-
-                val showDescField = ExtraQuickProperty.DESCRIPTION in revealedExtras || description.isNotEmpty()
-                if (showDescField) {
-                    OutlinedTextField(
-                        value = description,
-                        onValueChange = {
-                            description = it
-                            if (it.isNotBlank() && useInline) {
-                                useInline = false
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(UiTokens.Background, RectangleShape)
+                        .border(UiTokens.BorderWidth, UiTokens.BorderSubtle, RectangleShape)
+                        .clickable {
+                            if (ExtraQuickProperty.DESCRIPTION !in revealedExtras) {
+                                revealedExtras.add(ExtraQuickProperty.DESCRIPTION)
                             }
-                        },
-                        placeholder = { Text("Description…") },
-                        trailingIcon = {
-                            if (description.isEmpty()) {
-                                IconButton(
-                                    onClick = { revealedExtras.remove(ExtraQuickProperty.DESCRIPTION) },
-                                    modifier = Modifier.size(24.dp)
-                                ) {
-                                    Icon(Icons.Default.Close, contentDescription = "Hide description", modifier = Modifier.size(14.dp))
-                                }
-                            }
-                        },
-                        singleLine = false,
-                        minLines = 2,
-                        maxLines = 5,
-                        shape = RectangleShape,
-                        colors = uiTextFieldColors(),
-                        modifier = Modifier.fillMaxWidth()
+                            if (useInline) useInline = false
+                            focusDescriptionPending = true
+                        }
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Add,
+                        contentDescription = null,
+                        tint = UiTokens.TextSecondary,
+                        modifier = Modifier.size(15.dp)
                     )
-                } else {
-                    Row(
-                        modifier = Modifier
-                            .clickable {
-                                if (ExtraQuickProperty.DESCRIPTION !in revealedExtras) {
-                                    revealedExtras.add(ExtraQuickProperty.DESCRIPTION)
-                                }
-                                if (useInline) useInline = false
-                            }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Add,
-                            contentDescription = null,
-                            tint = UiTokens.TextSecondary,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = "Add description",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = UiTokens.TextSecondary
-                        )
-                    }
+                    Text(
+                        text = "Add description",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = UiTokens.TextSecondary
+                    )
                 }
+            }
 
-                if (parsedPreview != null) {
-                    val hasNlpTokens = parsedPreview.dueDate != null || parsedPreview.dueTime != null ||
-                        parsedPreview.scheduledDate != null || parsedPreview.startDate != null ||
-                        parsedPreview.durationMinutes != null || parsedPreview.project != null ||
-                        parsedPreview.priority != TaskPriority.NONE ||
-                        parsedPreview.contexts.isNotEmpty() || parsedPreview.tags.isNotEmpty() ||
-                        parsedPreview.recurrence != null || parsedPreview.reminderAt != null
+            if (parsedPreview != null) {
+                val hasNlpTokens = parsedPreview.dueDate != null || parsedPreview.dueTime != null ||
+                    parsedPreview.scheduledDate != null || parsedPreview.startDate != null ||
+                    parsedPreview.durationMinutes != null || parsedPreview.project != null ||
+                    parsedPreview.priority != TaskPriority.NONE ||
+                    parsedPreview.contexts.isNotEmpty() || parsedPreview.tags.isNotEmpty() ||
+                    parsedPreview.recurrence != null || parsedPreview.reminderAt != null
 
-                    if (hasNlpTokens) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (parsedPreview.dueDate != null || parsedPreview.dueTime != null) {
-                                val label = buildString {
-                                    append("Due ")
-                                    append(parsedPreview.dueDate ?: "Today")
-                                    if (!parsedPreview.dueTime.isNullOrBlank()) append(" ${parsedPreview.dueTime}")
-                                }
-                                UiBadge(text = label)
+                if (hasNlpTokens) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        if (parsedPreview.dueDate != null || parsedPreview.dueTime != null) {
+                            val label = buildString {
+                                append("Due ")
+                                append(parsedPreview.dueDate ?: "Today")
+                                if (!parsedPreview.dueTime.isNullOrBlank()) append(" ${parsedPreview.dueTime}")
                             }
-                            parsedPreview.scheduledDate?.let { sd ->
-                                val st = parsedPreview.scheduledTime?.let { " $it" }.orEmpty()
-                                UiBadge(
-                                    text = "~$sd$st",
-                                    containerColor = UiTokens.WarningSurface,
-                                    contentColor = UiTokens.WarningText,
-                                    borderColor = UiTokens.SupportWarning.copy(alpha = 0.45f)
-                                )
-                            }
-                            parsedPreview.startDate?.let { stDate ->
-                                UiBadge(text = "Start $stDate")
-                            }
-                            parsedPreview.durationMinutes?.let { dur ->
-                                UiBadge(text = "${dur}m")
-                            }
-                            parsedPreview.project?.let { proj ->
-                                UiBadge(
-                                    text = "[[$proj]]",
-                                    containerColor = UiTokens.InfoSurface,
-                                    contentColor = UiTokens.TextPrimary,
-                                    borderColor = UiTokens.Interactive
-                                )
-                            }
-                            if (parsedPreview.priority != TaskPriority.NONE) {
-                                UiBadge(
-                                    text = "${parsedPreview.priority.nerdGlyph()} ${parsedPreview.priority.displayName}",
-                                    contentColor = parsedPreview.priority.uiColor()
-                                )
-                            }
-                            parsedPreview.contexts.forEach { ctx ->
-                                UiBadge(text = "@$ctx", contentColor = UiTokens.InfoText)
-                            }
-                            parsedPreview.tags.forEach { tag ->
-                                UiBadge(text = "#$tag", contentColor = UiTokens.InteractiveOnDark)
-                            }
-                            parsedPreview.recurrence?.let { rec ->
-                                UiBadge(text = "\uF021 ${rec.toEmojiPhrase()}")
-                            }
-                            parsedPreview.reminderAt?.let { rem ->
-                                UiBadge(
-                                    text = "⏰ ${rem.replace('T', ' ')}",
-                                    containerColor = UiTokens.InfoSurface,
-                                    contentColor = UiTokens.InteractiveOnDark,
-                                    borderColor = UiTokens.Interactive
-                                )
-                            }
+                            UiBadge(text = label)
+                        }
+                        parsedPreview.scheduledDate?.let { sd ->
+                            val st = parsedPreview.scheduledTime?.let { " $it" }.orEmpty()
+                            UiBadge(
+                                text = "~$sd$st",
+                                containerColor = UiTokens.WarningSurface,
+                                contentColor = UiTokens.WarningText,
+                                borderColor = UiTokens.SupportWarning.copy(alpha = 0.45f)
+                            )
+                        }
+                        parsedPreview.startDate?.let { stDate ->
+                            UiBadge(text = "Start $stDate")
+                        }
+                        parsedPreview.durationMinutes?.let { dur ->
+                            UiBadge(text = "${dur}m")
+                        }
+                        parsedPreview.project?.let { proj ->
+                            UiBadge(
+                                text = "[[$proj]]",
+                                containerColor = UiTokens.InfoSurface,
+                                contentColor = UiTokens.TextPrimary,
+                                borderColor = UiTokens.Interactive
+                            )
+                        }
+                        if (parsedPreview.priority != TaskPriority.NONE) {
+                            UiBadge(
+                                text = "${parsedPreview.priority.nerdGlyph()} ${parsedPreview.priority.displayName}",
+                                contentColor = parsedPreview.priority.uiColor()
+                            )
+                        }
+                        parsedPreview.contexts.forEach { ctx ->
+                            UiBadge(text = "@$ctx", contentColor = UiTokens.InfoText)
+                        }
+                        parsedPreview.tags.forEach { tag ->
+                            UiBadge(text = "#$tag", contentColor = UiTokens.InteractiveOnDark)
+                        }
+                        parsedPreview.recurrence?.let { rec ->
+                            UiBadge(text = "\uF021 ${rec.toEmojiPhrase()}")
+                        }
+                        parsedPreview.reminderAt?.let { rem ->
+                            UiBadge(
+                                text = "⏰ ${rem.replace('T', ' ')}",
+                                containerColor = UiTokens.InfoSurface,
+                                contentColor = UiTokens.InteractiveOnDark,
+                                borderColor = UiTokens.Interactive
+                            )
                         }
                     }
                 }
@@ -522,7 +521,7 @@ fun QuickCaptureSheet(
                         items(suggestions, key = { "${it.kind}:${it.insertText}" }) { item ->
                             Row(
                                 modifier = Modifier
-                                    .height(34.dp)
+                                    .height(36.dp)
                                     .background(UiTokens.Layer01, RectangleShape)
                                     .border(UiTokens.BorderWidth, UiTokens.BorderSubtle, RectangleShape)
                                     .clickable {
@@ -538,10 +537,10 @@ fun QuickCaptureSheet(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 if (!item.colorHex.isNullOrBlank()) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .background(parseHexColor(item.colorHex), RectangleShape)
+                                    UiProjectIcon(
+                                        color = parseHexColor(item.colorHex),
+                                        icon = item.icon,
+                                        boxSize = 14.dp
                                     )
                                 }
                                 Text(
@@ -576,7 +575,7 @@ fun QuickCaptureSheet(
                         UiTaskStatusBox(status = selectedStatus, boxSize = 14.dp, onStatusChange = null)
                     }
                 ) { dismiss ->
-                    TaskStatus.entries.filterNot { it.isTerminal }.forEach { st ->
+                    uiStatusOptionsFor(selectedStatus, includeTerminal = false).forEach { st ->
                         UiDropdownMenuItem(
                             text = st.displayName,
                             selected = selectedStatus == st,
@@ -677,6 +676,10 @@ fun QuickCaptureSheet(
                         defaultLabel = "Reminder",
                         activeValue = selectedReminderAt?.replace('T', ' ').orEmpty(),
                         isDefault = selectedReminderAt == null,
+                        expandedOverride = activeExtraMenu == ExtraQuickProperty.REMINDER,
+                        onExpandedChange = { open ->
+                            activeExtraMenu = if (open) ExtraQuickProperty.REMINDER else null
+                        },
                         leadingContent = {
                             Icon(
                                 imageVector = Icons.Default.Notifications,
@@ -715,58 +718,16 @@ fun QuickCaptureSheet(
                     }
                 }
 
-                if (ExtraQuickProperty.SCHEDULED in revealedExtras || selectedScheduled != null) {
-                    UiQuickPropertyPill(
-                        defaultLabel = "Scheduled",
-                        activeValue = "~${selectedScheduled.orEmpty()}",
-                        isDefault = selectedScheduled == null
-                    ) { dismiss ->
-                        UiDropdownMenuItem("Today ($today)", selected = selectedScheduled == today.toString()) {
-                            selectedScheduled = today.toString(); dismiss()
-                        }
-                        UiDropdownMenuItem("Tomorrow (${today.plusDays(1)})", selected = selectedScheduled == today.plusDays(1).toString()) {
-                            selectedScheduled = today.plusDays(1).toString(); dismiss()
-                        }
-                        UiDropdownMenuItem("Pick Date…") {
-                            dismiss(); activeDateTarget = QuickDateTarget.SCHEDULED
-                        }
-                        UiDropdownMenuItem("Clear / Remove") {
-                            selectedScheduled = null
-                            revealedExtras.remove(ExtraQuickProperty.SCHEDULED)
-                            dismiss()
-                        }
-                    }
-                }
-
-                if (ExtraQuickProperty.START in revealedExtras || selectedStart != null) {
-                    UiQuickPropertyPill(
-                        defaultLabel = "Start",
-                        activeValue = "Start ${selectedStart.orEmpty()}",
-                        isDefault = selectedStart == null
-                    ) { dismiss ->
-                        UiDropdownMenuItem("Today ($today)", selected = selectedStart == today.toString()) {
-                            selectedStart = today.toString(); dismiss()
-                        }
-                        UiDropdownMenuItem("Tomorrow (${today.plusDays(1)})", selected = selectedStart == today.plusDays(1).toString()) {
-                            selectedStart = today.plusDays(1).toString(); dismiss()
-                        }
-                        UiDropdownMenuItem("Pick Date…") {
-                            dismiss(); activeDateTarget = QuickDateTarget.START
-                        }
-                        UiDropdownMenuItem("Clear / Remove") {
-                            selectedStart = null
-                            revealedExtras.remove(ExtraQuickProperty.START)
-                            dismiss()
-                        }
-                    }
-                }
-
                 if (ExtraQuickProperty.DURATION in revealedExtras || selectedDuration != null) {
                     val durLabel = selectedDuration?.let { if (it >= 60 && it % 60 == 0) "${it / 60}h" else "${it}m" }.orEmpty()
                     UiQuickPropertyPill(
                         defaultLabel = "Duration",
                         activeValue = durLabel,
                         isDefault = selectedDuration == null,
+                        expandedOverride = activeExtraMenu == ExtraQuickProperty.DURATION,
+                        onExpandedChange = { open ->
+                            activeExtraMenu = if (open) ExtraQuickProperty.DURATION else null
+                        },
                         leadingContent = {
                             Icon(Icons.Default.Schedule, contentDescription = null, tint = UiTokens.InteractiveOnDark, modifier = Modifier.size(14.dp))
                         }
@@ -797,6 +758,10 @@ fun QuickCaptureSheet(
                         defaultLabel = "Repeat",
                         activeValue = recActiveLabel,
                         isDefault = selectedRecurrenceRRule == null,
+                        expandedOverride = activeExtraMenu == ExtraQuickProperty.RECURRENCE,
+                        onExpandedChange = { open ->
+                            activeExtraMenu = if (open) ExtraQuickProperty.RECURRENCE else null
+                        },
                         leadingContent = {
                             Icon(Icons.Default.Repeat, contentDescription = null, tint = UiTokens.InteractiveOnDark, modifier = Modifier.size(14.dp))
                         }
@@ -818,7 +783,11 @@ fun QuickCaptureSheet(
                     UiQuickPropertyPill(
                         defaultLabel = "Tags",
                         activeValue = selectedTags.joinToString(" ") { "#$it" },
-                        isDefault = selectedTags.isEmpty()
+                        isDefault = selectedTags.isEmpty(),
+                        expandedOverride = activeExtraMenu == ExtraQuickProperty.TAGS,
+                        onExpandedChange = { open ->
+                            activeExtraMenu = if (open) ExtraQuickProperty.TAGS else null
+                        }
                     ) { dismiss ->
                         OutlinedTextField(
                             value = tagSearch,
@@ -866,7 +835,11 @@ fun QuickCaptureSheet(
                     UiQuickPropertyPill(
                         defaultLabel = "Contexts",
                         activeValue = selectedContexts.joinToString(" ") { "@$it" },
-                        isDefault = selectedContexts.isEmpty()
+                        isDefault = selectedContexts.isEmpty(),
+                        expandedOverride = activeExtraMenu == ExtraQuickProperty.CONTEXTS,
+                        onExpandedChange = { open ->
+                            activeExtraMenu = if (open) ExtraQuickProperty.CONTEXTS else null
+                        }
                     ) { dismiss ->
                         OutlinedTextField(
                             value = contextSearch,
@@ -910,53 +883,15 @@ fun QuickCaptureSheet(
                     }
                 }
 
-                if (ExtraQuickProperty.ON_COMPLETION in revealedExtras || selectedOnCompletion != OnCompletionAction.KEEP) {
-                    UiQuickPropertyPill(
-                        defaultLabel = "On Complete",
-                        activeValue = "On Done: ${selectedOnCompletion.yamlValue.replaceFirstChar { it.uppercase() }}",
-                        isDefault = selectedOnCompletion == OnCompletionAction.KEEP
-                    ) { dismiss ->
-                        OnCompletionAction.entries.forEach { act ->
-                            UiDropdownMenuItem(
-                                text = act.yamlValue.replaceFirstChar { it.uppercase() },
-                                selected = selectedOnCompletion == act
-                            ) {
-                                selectedOnCompletion = act
-                                if (act == OnCompletionAction.KEEP) revealedExtras.remove(ExtraQuickProperty.ON_COMPLETION)
-                                dismiss()
-                            }
-                        }
-                    }
-                }
-
-                if (ExtraQuickProperty.SAVE_FORMAT in revealedExtras || useInline != defaultInline) {
-                    UiQuickPropertyPill(
-                        defaultLabel = "Save Format",
-                        activeValue = if (useInline) "Inline ($defaultInlineFile)" else "TaskNote",
-                        isDefault = false
-                    ) { dismiss ->
-                        UiDropdownMenuItem("TaskNote file (Tasks/*.md)", selected = !useInline) {
-                            useInline = false; dismiss()
-                        }
-                        UiDropdownMenuItem("Inline Bracket ($defaultInlineFile)", selected = useInline) {
-                            useInline = true; dismiss()
-                        }
-                    }
-                }
-
                 // "+ Add property" Button
                 val availableExtras = ExtraQuickProperty.entries.filter { prop ->
                     when (prop) {
                         ExtraQuickProperty.DESCRIPTION -> prop !in revealedExtras && description.isEmpty()
                         ExtraQuickProperty.REMINDER -> prop !in revealedExtras && selectedReminderAt == null
-                        ExtraQuickProperty.SCHEDULED -> prop !in revealedExtras && selectedScheduled == null
-                        ExtraQuickProperty.START -> prop !in revealedExtras && selectedStart == null
                         ExtraQuickProperty.DURATION -> prop !in revealedExtras && selectedDuration == null
                         ExtraQuickProperty.RECURRENCE -> prop !in revealedExtras && selectedRecurrenceRRule == null
                         ExtraQuickProperty.TAGS -> prop !in revealedExtras && selectedTags.isEmpty()
                         ExtraQuickProperty.CONTEXTS -> prop !in revealedExtras && selectedContexts.isEmpty()
-                        ExtraQuickProperty.ON_COMPLETION -> prop !in revealedExtras && selectedOnCompletion == OnCompletionAction.KEEP
-                        ExtraQuickProperty.SAVE_FORMAT -> prop !in revealedExtras && useInline == defaultInline
                     }
                 }
                 if (availableExtras.isNotEmpty()) {
@@ -968,16 +903,13 @@ fun QuickCaptureSheet(
                         availableExtras.forEach { extra ->
                             UiDropdownMenuItem(text = extra.menuLabel) {
                                 if (extra !in revealedExtras) revealedExtras.add(extra)
-                                if (extra == ExtraQuickProperty.DESCRIPTION && useInline) {
-                                    useInline = false
-                                }
-                                if (extra == ExtraQuickProperty.SCHEDULED) {
-                                    activeDateTarget = QuickDateTarget.SCHEDULED
-                                }
-                                if (extra == ExtraQuickProperty.START) {
-                                    activeDateTarget = QuickDateTarget.START
-                                }
                                 dismiss()
+                                if (extra == ExtraQuickProperty.DESCRIPTION) {
+                                    if (useInline) useInline = false
+                                    focusDescriptionPending = true
+                                } else {
+                                    activeExtraMenu = extra
+                                }
                             }
                         }
                     }
@@ -1028,9 +960,6 @@ fun QuickCaptureSheet(
                     enabled = input.isNotBlank(),
                     shape = RectangleShape,
                     colors = uiPrimaryButtonColors(),
-                    border = uiBorderStroke(
-                        color = if (input.isNotBlank()) UiTokens.InteractiveOnDark else UiTokens.BorderSubtle
-                    ),
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
                     modifier = Modifier
                         .weight(1f)
@@ -1051,8 +980,6 @@ fun QuickCaptureSheet(
     activeDateTarget?.let { target ->
         val initial = when (target) {
             QuickDateTarget.DUE -> selectedDue ?: parsedPreview?.dueDate
-            QuickDateTarget.SCHEDULED -> selectedScheduled ?: parsedPreview?.scheduledDate
-            QuickDateTarget.START -> selectedStart ?: parsedPreview?.startDate
             QuickDateTarget.REMINDER -> selectedReminderAt?.substringBefore('T') ?: parsedPreview?.reminderAt?.substringBefore('T')
         }
         TaskDatePickerDialog(
@@ -1061,8 +988,6 @@ fun QuickCaptureSheet(
             onConfirm = { dateStr ->
                 when (target) {
                     QuickDateTarget.DUE -> selectedDue = dateStr
-                    QuickDateTarget.SCHEDULED -> selectedScheduled = dateStr
-                    QuickDateTarget.START -> selectedStart = dateStr
                     QuickDateTarget.REMINDER -> {
                         val existingTime = selectedReminderAt?.substringAfter('T', "")?.takeIf { it.isNotBlank() }
                             ?: if (dateStr == today.toString()) {
@@ -1077,8 +1002,6 @@ fun QuickCaptureSheet(
             onClear = {
                 when (target) {
                     QuickDateTarget.DUE -> selectedDue = null
-                    QuickDateTarget.SCHEDULED -> selectedScheduled = null
-                    QuickDateTarget.START -> selectedStart = null
                     QuickDateTarget.REMINDER -> selectedReminderAt = null
                 }
                 activeDateTarget = null
@@ -1257,7 +1180,7 @@ private fun OmnibarUpperResultsPanel(
                 items(matchingProjects, key = { "proj:${it.name}" }) { bucket ->
                     Row(
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(36.dp)
                             .background(UiTokens.Layer01, RectangleShape)
                             .border(UiTokens.BorderWidth, UiTokens.BorderSubtle, RectangleShape)
                             .clickable { onOpenProject(bucket.name) }
@@ -1265,10 +1188,10 @@ private fun OmnibarUpperResultsPanel(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .background(parseHexColor(bucket.colorHex), RectangleShape)
+                        UiProjectIcon(
+                            color = parseHexColor(bucket.colorHex),
+                            icon = bucket.icon,
+                            boxSize = 14.dp
                         )
                         Text(
                             text = bucket.name,
@@ -1285,7 +1208,7 @@ private fun OmnibarUpperResultsPanel(
                 items(matchingSpaces, key = { "sp:${it.id}" }) { sp ->
                     Row(
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(36.dp)
                             .background(UiTokens.Layer01, RectangleShape)
                             .border(UiTokens.BorderWidth, UiTokens.BorderSubtle, RectangleShape)
                             .clickable { onOpenSpace(sp.slug) }
@@ -1308,7 +1231,7 @@ private fun OmnibarUpperResultsPanel(
                 items(matchingTags, key = { "tag:${it.name}" }) { tag ->
                     Row(
                         modifier = Modifier
-                            .height(32.dp)
+                            .height(36.dp)
                             .background(UiTokens.Layer01, RectangleShape)
                             .border(UiTokens.BorderWidth, UiTokens.BorderSubtle, RectangleShape)
                             .clickable { onOpenTag(tag.name) }

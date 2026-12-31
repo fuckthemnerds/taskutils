@@ -12,16 +12,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.FolderSpecial
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.ViewKanban
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.FloatingActionButtonDefaults
@@ -43,21 +48,26 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import java.time.LocalDate
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.taskutil.android.notifications.NotificationHelper
 import dev.taskutil.android.ui.AppTab
+import dev.taskutil.android.ui.BlexMonoNerdFontFamily
+import dev.taskutil.android.ui.UiBadge
 import dev.taskutil.android.ui.UiBottomNavBar
 import dev.taskutil.android.ui.UiDivider
 import dev.taskutil.android.ui.UiNavItem
+import dev.taskutil.android.ui.UiOverlayHost
 import dev.taskutil.android.ui.UiTokens
 import dev.taskutil.android.ui.KanbanScreen
 import dev.taskutil.android.ui.ProjectsScreen
@@ -83,7 +93,9 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             TaskUtilTheme {
-                TaskUtilApp(viewModel = viewModel)
+                UiOverlayHost {
+                    TaskUtilApp(viewModel = viewModel)
+                }
             }
         }
     }
@@ -182,12 +194,48 @@ fun TaskUtilApp(viewModel: TaskUtilViewModel) {
             Column {
                 TopAppBar(
                     title = {
-                        Text(
-                            text = "TASKUTIL",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.8.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .width(3.dp)
+                                    .height(16.dp)
+                                    .background(UiTokens.Interactive, RectangleShape)
+                            )
+                            Text(
+                                text = "TASKUTIL",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontFamily = BlexMonoNerdFontFamily,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 1.4.sp
+                                )
+                            )
+                            if (state.hasVaultConnected) {
+                                val today = remember { LocalDate.now().toString() }
+                                val openCount = remember(state.allTasks) {
+                                    state.allTasks.count { !it.status.isTerminal }
+                                }
+                                val overdueCount = remember(state.allTasks, today) {
+                                    state.allTasks.count {
+                                        !it.status.isTerminal &&
+                                            !it.dueDate.isNullOrBlank() &&
+                                            it.dueDate!! < today
+                                    }
+                                }
+                                Spacer(Modifier.width(2.dp))
+                                UiBadge(text = "$openCount OPEN")
+                                if (overdueCount > 0) {
+                                    UiBadge(
+                                        text = "$overdueCount OVERDUE",
+                                        containerColor = UiTokens.ErrorSurface,
+                                        contentColor = UiTokens.ErrorText,
+                                        borderColor = UiTokens.SupportError
+                                    )
+                                }
+                            }
+                        }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = UiTokens.Layer01,
@@ -225,15 +273,11 @@ fun TaskUtilApp(viewModel: TaskUtilViewModel) {
         },
         bottomBar = {
             val navItems = remember {
-                AppTab.entries.map { tab ->
-                    val icon = when (tab) {
-                        AppTab.TASKS -> Icons.Default.CheckBox
-                        AppTab.PROJECTS -> Icons.Default.FolderSpecial
-                        AppTab.KANBAN -> Icons.Default.ViewKanban
-                        AppTab.SETTINGS -> Icons.Default.Settings
-                    }
-                    UiNavItem(key = tab, label = tab.label, icon = icon)
-                }
+                listOf(
+                    UiNavItem(key = AppTab.TASKS, label = AppTab.TASKS.label, icon = Icons.Default.CheckBox),
+                    UiNavItem(key = AppTab.PROJECTS, label = AppTab.PROJECTS.label, icon = Icons.Default.FolderSpecial),
+                    UiNavItem(key = AppTab.SETTINGS, label = AppTab.SETTINGS.label, icon = Icons.Default.Settings)
+                )
             }
             UiBottomNavBar(
                 items = navItems,
@@ -263,7 +307,8 @@ fun TaskUtilApp(viewModel: TaskUtilViewModel) {
                     onClearSelection = viewModel::clearSelection,
                     onBulkComplete = viewModel::bulkCompleteSelected,
                     onBulkUpdate = viewModel::bulkUpdateSelected,
-                    onBulkDelete = viewModel::bulkDeleteSelected
+                    onBulkDelete = viewModel::bulkDeleteSelected,
+                    onSaveProjectSettings = viewModel::setProjectSettings
                 )
                 AppTab.PROJECTS -> ProjectsScreen(
                     state = state,
@@ -275,7 +320,8 @@ fun TaskUtilApp(viewModel: TaskUtilViewModel) {
                     onEditSpace = viewModel::openSpaceEditor,
                     onDeleteSpace = viewModel::deleteSpace,
                     onOpenTagTasks = viewModel::openTagTasks,
-                    onOpenContextTasks = viewModel::openContextTasks
+                    onOpenContextTasks = viewModel::openContextTasks,
+                    onSaveProjectSettings = viewModel::setProjectSettings
                 )
                 AppTab.KANBAN -> KanbanScreen(
                     state = state,

@@ -11,11 +11,8 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -40,12 +37,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
@@ -100,7 +95,6 @@ fun TaskEditorSheet(
     onShowMessage: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var title by remember(task.id) { mutableStateOf(task.title) }
     var status by remember(task.id) { mutableStateOf(task.status) }
@@ -176,20 +170,11 @@ fun TaskEditorSheet(
             .take(10)
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        shape = RectangleShape,
-        containerColor = UiTokens.Layer01,
-        contentColor = UiTokens.TextPrimary,
-        dragHandle = { UiModalDragHandle() }
-    ) {
+    UiSheetOverlay(onDismiss = onDismiss) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f)
-                .imePadding()
-                .navigationBarsPadding()
+                .weight(1f, fill = false)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -320,7 +305,7 @@ fun TaskEditorSheet(
                         UiTaskStatusBox(status = status, boxSize = 14.dp, onStatusChange = null)
                     }
                 ) { dismiss ->
-                    TaskStatus.entries.forEach { s ->
+                    uiStatusOptionsFor(status, includeTerminal = true).forEach { s ->
                         UiDropdownMenuItem(
                             text = s.displayName,
                             selected = status == s,
@@ -363,21 +348,6 @@ fun TaskEditorSheet(
                     compactDefault = true,
                     onSelect = { project = it.orEmpty() }
                 )
-
-                UiQuickPropertyPill(
-                    defaultLabel = "On Complete",
-                    activeValue = "On Done: ${onCompletion.yamlValue.replaceFirstChar { it.uppercase() }}",
-                    isDefault = onCompletion == OnCompletionAction.KEEP
-                ) { dismiss ->
-                    OnCompletionAction.entries.forEach { act ->
-                        UiDropdownMenuItem(
-                            text = act.yamlValue.replaceFirstChar { it.uppercase() },
-                            selected = onCompletion == act
-                        ) {
-                            onCompletion = act; dismiss()
-                        }
-                    }
-                }
             }
 
             // Expand-on-click Schedule & Repeat Box
@@ -415,25 +385,29 @@ fun TaskEditorSheet(
                         dueTime = ""
                     }
                 )
-                DateTimePickerRow(
-                    label = "Scheduled",
-                    dateValue = scheduledDate,
-                    timeValue = scheduledTime,
-                    onPickDate = { activeDateField = ActiveDateField.SCHEDULED },
-                    onPickTime = { activeTimeField = ActiveTimeField.SCHEDULED },
-                    onClear = {
-                        scheduledDate = ""
-                        scheduledTime = ""
-                    }
-                )
-                DateTimePickerRow(
-                    label = "Start",
-                    dateValue = startDate,
-                    timeValue = null,
-                    onPickDate = { activeDateField = ActiveDateField.START },
-                    onPickTime = null,
-                    onClear = { startDate = "" }
-                )
+                if (scheduledDate.isNotBlank() || scheduledTime.isNotBlank()) {
+                    DateTimePickerRow(
+                        label = "Scheduled",
+                        dateValue = scheduledDate,
+                        timeValue = scheduledTime,
+                        onPickDate = { activeDateField = ActiveDateField.SCHEDULED },
+                        onPickTime = { activeTimeField = ActiveTimeField.SCHEDULED },
+                        onClear = {
+                            scheduledDate = ""
+                            scheduledTime = ""
+                        }
+                    )
+                }
+                if (startDate.isNotBlank()) {
+                    DateTimePickerRow(
+                        label = "Start",
+                        dateValue = startDate,
+                        timeValue = null,
+                        onPickDate = { activeDateField = ActiveDateField.START },
+                        onPickTime = null,
+                        onClear = { startDate = "" }
+                    )
+                }
                 DateTimePickerRow(
                     label = "Reminder",
                     dateValue = reminderAt.substringBefore('T', "").takeIf { reminderAt.isNotBlank() }.orEmpty(),
@@ -750,6 +724,20 @@ fun TaskEditorSheet(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    UiQuickPropertyPill(
+                        defaultLabel = "On Complete",
+                        activeValue = "On Done: ${onCompletion.yamlValue.replaceFirstChar { it.uppercase() }}",
+                        isDefault = onCompletion == OnCompletionAction.KEEP
+                    ) { dismiss ->
+                        OnCompletionAction.entries.forEach { act ->
+                            UiDropdownMenuItem(
+                                text = act.yamlValue.replaceFirstChar { it.uppercase() },
+                                selected = onCompletion == act
+                            ) {
+                                onCompletion = act; dismiss()
+                            }
+                        }
+                    }
                     OutlinedButton(
                         shape = RectangleShape,
                         colors = uiOutlinedButtonColors(),
@@ -798,7 +786,9 @@ fun TaskEditorSheet(
                     shape = RectangleShape,
                     colors = uiOutlinedButtonColors(),
                     border = uiOutlinedButtonBorder(),
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
                 ) {
                     Text("Cancel")
                 }
@@ -818,6 +808,9 @@ fun TaskEditorSheet(
                             } else {
                                 setPropsMap[k] = JsonPrimitive(clean)
                             }
+                        }
+                        if (newPropKey.isNotBlank() && newPropVal.isNotBlank()) {
+                            setPropsMap[newPropKey.trim()] = JsonPrimitive(newPropVal.trim())
                         }
                         val mutation = TaskMutation(
                             title = title.trim().takeIf { it.isNotEmpty() },
@@ -853,7 +846,9 @@ fun TaskEditorSheet(
                         )
                         onSave(task.id, mutation)
                     },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
                 ) {
                     Text("Save Changes")
                 }

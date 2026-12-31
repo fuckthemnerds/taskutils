@@ -5,9 +5,12 @@ import dev.taskutil.android.notifications.ReminderScheduler
 import dev.taskutil.android.storage.AndroidVaultStorageFactory
 import dev.taskutil.android.ui.TaskUtilUiState
 import dev.taskutil.android.ui.parseHexColor
+import dev.taskutil.android.ui.uiStatusOptionsFor
 import dev.taskutil.core.model.TaskItem
 import dev.taskutil.core.model.TaskSource
 import dev.taskutil.core.model.TaskStatus
+import dev.taskutil.core.parser.YamlTaskCodec
+import dev.taskutil.core.service.TaskQueryEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -110,5 +113,76 @@ class UiLogicTest {
             ReminderScheduler.computeTriggerDateTime(base.copy(scheduledDate = "2026-12-17"), zone)
         )
         assertNull(ReminderScheduler.computeTriggerDateTime(base, zone))
+    }
+
+    @Test
+    fun `uiStatusOptionsFor returns primary statuses and preserves legacy current status`() {
+        assertEquals(
+            listOf(
+                TaskStatus.TODO,
+                TaskStatus.IN_PROGRESS,
+                TaskStatus.ON_HOLD,
+                TaskStatus.DONE,
+                TaskStatus.CANCELLED
+            ),
+            uiStatusOptionsFor(TaskStatus.TODO, includeTerminal = true)
+        )
+        assertEquals(
+            listOf(
+                TaskStatus.TODO,
+                TaskStatus.IN_PROGRESS,
+                TaskStatus.ON_HOLD
+            ),
+            uiStatusOptionsFor(TaskStatus.TODO, includeTerminal = false)
+        )
+        assertEquals(
+            listOf(
+                TaskStatus.TODO,
+                TaskStatus.IN_PROGRESS,
+                TaskStatus.ON_HOLD,
+                TaskStatus.DONE,
+                TaskStatus.CANCELLED,
+                TaskStatus.DEFERRED
+            ),
+            uiStatusOptionsFor(TaskStatus.DEFERRED, includeTerminal = true)
+        )
+        assertEquals(
+            listOf(
+                TaskStatus.TODO,
+                TaskStatus.IN_PROGRESS,
+                TaskStatus.ON_HOLD,
+                TaskStatus.DEFERRED
+            ),
+            uiStatusOptionsFor(TaskStatus.DEFERRED, includeTerminal = false)
+        )
+    }
+
+    @Test
+    fun `YamlTaskCodec parseProject and summarizeProjects preserve custom icon`() {
+        val md = """
+            ---
+            type: project
+            color: "#a855f7"
+            icon: "🚀"
+            ---
+            Notes
+        """.trimIndent()
+        val parsed = YamlTaskCodec.parseProject("Projects/Launch.md", md)
+        assertEquals("🚀", parsed?.icon)
+
+        val buckets = TaskQueryEngine.summarizeProjects(
+            tasks = listOf(
+                TaskItem(
+                    id = "t-1",
+                    title = "Ship it",
+                    status = TaskStatus.TODO,
+                    project = "Launch",
+                    source = TaskSource.YamlFile("Tasks/t-1.md")
+                )
+            ),
+            projects = listOfNotNull(parsed)
+        )
+        assertEquals(1, buckets.size)
+        assertEquals("🚀", buckets.first().icon)
     }
 }

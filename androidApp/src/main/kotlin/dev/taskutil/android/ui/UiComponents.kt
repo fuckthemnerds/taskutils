@@ -1,26 +1,36 @@
 package dev.taskutil.android.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -39,15 +49,12 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CardColors
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ChipColors
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SelectableChipColors
@@ -58,10 +65,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -258,32 +271,109 @@ fun UiSectionEyebrow(
 }
 
 /**
- * Sharp bottom picker sheet that slides up from the bottom of the screen
- * (or directly above the soft keyboard when open) instead of a floating popup menu.
+ * In-window overlay host so all sheets and picker menus render inside the
+ * single Activity window (zero separate Dialog windows, zero inset jumps).
  */
-@OptIn(ExperimentalMaterial3Api::class)
+class UiOverlayHostState {
+    internal val entries = mutableStateListOf<Pair<Any, @Composable () -> Unit>>()
+
+    fun show(id: Any, content: @Composable () -> Unit) {
+        val index = entries.indexOfFirst { it.first == id }
+        if (index >= 0) {
+            entries[index] = id to content
+        } else {
+            entries.add(id to content)
+        }
+    }
+
+    fun dismiss(id: Any) {
+        entries.removeAll { it.first == id }
+    }
+}
+
+val LocalUiOverlayHost = staticCompositionLocalOf<UiOverlayHostState?> { null }
+
+@Composable
+fun UiOverlayHost(content: @Composable () -> Unit) {
+    val hostState = remember { UiOverlayHostState() }
+    CompositionLocalProvider(LocalUiOverlayHost provides hostState) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            content()
+            hostState.entries.forEach { (id, overlay) ->
+                key(id) {
+                    overlay()
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Full-screen in-window bottom sheet overlay with a single, non-doubling
+ * `WindowInsets.navigationBars.union(WindowInsets.ime)` padding inside the
+ * sheet background so it sits flush behind the nav bar when the keyboard is
+ * closed and lifts cleanly above the keyboard when open.
+ */
+@Composable
+fun UiSheetOverlay(
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    BackHandler(enabled = true, onBack = onDismiss)
+    val scrimInteraction = remember { MutableInteractionSource() }
+    val sheetInteraction = remember { MutableInteractionSource() }
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.5f))
+            .clickable(
+                interactionSource = scrimInteraction,
+                indication = null,
+                onClick = onDismiss
+            )
+    ) {
+        Column(
+            modifier = modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .statusBarsPadding()
+                .padding(top = 24.dp)
+                .background(UiTokens.Layer01, RectangleShape)
+                .clickable(
+                    interactionSource = sheetInteraction,
+                    indication = null,
+                    onClick = {}
+                )
+                .windowInsetsPadding(WindowInsets.navigationBars.union(WindowInsets.ime))
+        ) {
+            UiDivider()
+            UiModalDragHandle()
+            content()
+        }
+    }
+}
+
+/**
+ * Sharp bottom picker sheet rendered in-window via [UiOverlayHost]
+ * (or inline when no host is present, e.g. in previews).
+ */
 @Composable
 fun UiBottomPickerSheet(
     title: String,
     onDismiss: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        shape = RectangleShape,
-        containerColor = UiTokens.Layer01,
-        contentColor = UiTokens.TextPrimary,
-        tonalElevation = 0.dp,
-        dragHandle = { UiModalDragHandle() }
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .imePadding()
-                .navigationBarsPadding()
-                .padding(bottom = 12.dp)
-        ) {
-            if (title.isNotBlank()) {
+    val host = LocalUiOverlayHost.current
+    val overlayId = remember { Any() }
+    val currentTitle by rememberUpdatedState(title)
+    val currentOnDismiss by rememberUpdatedState(onDismiss)
+    val currentContent by rememberUpdatedState(content)
+
+    val sheetBody: @Composable () -> Unit = {
+        UiSheetOverlay(onDismiss = { currentOnDismiss() }) {
+            if (currentTitle.isNotBlank()) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -292,7 +382,7 @@ fun UiBottomPickerSheet(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = title.uppercase(),
+                        text = currentTitle.uppercase(),
                         style = MaterialTheme.typography.labelMedium,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.6.sp,
@@ -301,7 +391,7 @@ fun UiBottomPickerSheet(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
-                    IconButton(onClick = onDismiss, modifier = Modifier.size(24.dp)) {
+                    IconButton(onClick = { currentOnDismiss() }, modifier = Modifier.size(24.dp)) {
                         Icon(
                             imageVector = Icons.Default.Close,
                             contentDescription = "Close",
@@ -315,11 +405,22 @@ fun UiBottomPickerSheet(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(max = 420.dp)
+                    .weight(1f, fill = false)
+                    .heightIn(max = 360.dp)
                     .verticalScroll(rememberScrollState()),
-                content = content
+                content = { currentContent() }
             )
+            Spacer(Modifier.height(12.dp))
         }
+    }
+
+    if (host != null) {
+        DisposableEffect(host, overlayId) {
+            host.show(overlayId, sheetBody)
+            onDispose { host.dismiss(overlayId) }
+        }
+    } else {
+        sheetBody()
     }
 }
 
@@ -499,12 +600,18 @@ fun UiQuickPropertyPill(
     showPlusOnDefault: Boolean = true,
     leadingContent: (@Composable () -> Unit)? = null,
     showChevronWhenActive: Boolean = true,
+    expandedOverride: Boolean? = null,
+    onExpandedChange: ((Boolean) -> Unit)? = null,
     modifier: Modifier = Modifier,
     menuContent: @Composable ColumnScope.(dismiss: () -> Unit) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
+    var internalExpanded by remember { mutableStateOf(false) }
+    val isExpanded = expandedOverride ?: internalExpanded
+    val setExpanded: (Boolean) -> Unit = { value ->
+        if (onExpandedChange != null) onExpandedChange(value) else internalExpanded = value
+    }
     val bgColor = if (!isDefault) UiTokens.InfoSurface else UiTokens.Layer02
-    val borderColor = if (!isDefault || expanded) UiTokens.Interactive else UiTokens.BorderSubtle
+    val borderColor = if (!isDefault || isExpanded) UiTokens.Interactive else UiTokens.BorderSubtle
 
     Box(modifier = modifier) {
         Row(
@@ -512,7 +619,7 @@ fun UiQuickPropertyPill(
                 .height(36.dp)
                 .background(bgColor, RectangleShape)
                 .border(UiTokens.BorderWidth, borderColor, RectangleShape)
-                .clickable { expanded = true }
+                .clickable { setExpanded(true) }
                 .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -536,7 +643,7 @@ fun UiQuickPropertyPill(
                 )
                 if (!showPlusOnDefault) {
                     Icon(
-                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
                         tint = UiTokens.TextSecondary,
                         modifier = Modifier.size(14.dp)
@@ -557,7 +664,7 @@ fun UiQuickPropertyPill(
                 )
                 if (showChevronWhenActive) {
                     Icon(
-                        imageVector = if (expanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
+                        imageVector = if (isExpanded) Icons.Default.KeyboardArrowUp else Icons.Default.KeyboardArrowDown,
                         contentDescription = null,
                         tint = UiTokens.InteractiveOnDark,
                         modifier = Modifier.size(14.dp)
@@ -567,12 +674,12 @@ fun UiQuickPropertyPill(
         }
     }
 
-    if (expanded) {
+    if (isExpanded) {
         UiBottomPickerSheet(
             title = defaultLabel,
-            onDismiss = { expanded = false }
+            onDismiss = { setExpanded(false) }
         ) {
-            menuContent { expanded = false }
+            menuContent { setExpanded(false) }
         }
     }
 }
@@ -597,29 +704,34 @@ fun UiProjectDropdownPill(
         projects.firstOrNull { it.name.equals(selectedProject, ignoreCase = true) }?.colorHex
             ?: summaryMap[selectedProject?.lowercase().orEmpty()]?.colorHex
     }
+    val selectedIcon = remember(selectedProject, projects, projectSummaries) {
+        summaryMap[selectedProject?.lowercase().orEmpty()]?.icon
+            ?: projects.firstOrNull { it.name.equals(selectedProject, ignoreCase = true) }?.icon
+    }
     val sortedProjects = remember(projects, projectSummaries) {
+        data class ProjEntry(val name: String, val colorHex: String?, val icon: String?, val count: Int)
         val fromProjects = projects.map { p ->
             val bucket = summaryMap[p.name.lowercase()]
             val count = bucket?.let { it.openCount + it.completedCount } ?: 0
-            Triple(p.name, p.colorHex ?: bucket?.colorHex, count)
+            ProjEntry(p.name, p.colorHex ?: bucket?.colorHex, bucket?.icon ?: p.icon, count)
         }
         val knownNames = projects.map { it.name.lowercase() }.toSet()
         val extraFromSummaries = projectSummaries
             .filter { it.name.lowercase() !in knownNames }
-            .map { Triple(it.name, it.colorHex, it.openCount + it.completedCount) }
+            .map { ProjEntry(it.name, it.colorHex, it.icon, it.openCount + it.completedCount) }
         (fromProjects + extraFromSummaries).sortedWith(
-            compareByDescending<Triple<String, String?, Int>> { it.third }
-                .thenBy { it.first.lowercase() }
+            compareByDescending<ProjEntry> { it.count }
+                .thenBy { it.name.lowercase() }
         )
     }
 
     val active = !selectedProject.isNullOrBlank()
     val swatch: (@Composable () -> Unit)? = if (active) {
         {
-            Box(
-                modifier = Modifier
-                    .size(8.dp)
-                    .background(parseHexColor(selectedColor), RectangleShape)
+            UiProjectIcon(
+                color = parseHexColor(selectedColor),
+                icon = selectedIcon,
+                boxSize = 14.dp
             )
         }
     } else null
@@ -658,24 +770,24 @@ fun UiProjectDropdownPill(
                 }
             )
         }
-        val filtered = if (q.isEmpty()) sortedProjects else sortedProjects.filter { it.first.contains(q, ignoreCase = true) }
-        filtered.forEach { (name, colorHex, count) ->
-            val isSel = selectedProject.equals(name, ignoreCase = true)
+        val filtered = if (q.isEmpty()) sortedProjects else sortedProjects.filter { it.name.contains(q, ignoreCase = true) }
+        filtered.forEach { entry ->
+            val isSel = selectedProject.equals(entry.name, ignoreCase = true)
             UiDropdownMenuItem(
-                text = name,
+                text = entry.name,
                 selected = isSel,
                 leadingContent = {
-                    Box(
-                        modifier = Modifier
-                            .size(8.dp)
-                            .background(parseHexColor(colorHex), RectangleShape)
+                    UiProjectIcon(
+                        color = parseHexColor(entry.colorHex),
+                        icon = entry.icon,
+                        boxSize = 16.dp
                     )
                 },
-                trailingCount = count.takeIf { it > 0 },
+                trailingCount = entry.count.takeIf { it > 0 },
                 onClick = {
                     searchQuery = ""
                     dismiss()
-                    onSelect(name)
+                    onSelect(entry.name)
                 }
             )
         }
@@ -1050,9 +1162,283 @@ fun TaskStatus.uiGlyphColor(isOverdue: Boolean = false): Color = when {
 }
 
 /**
+ * Primary UI statuses exposed in status pickers. Legacy statuses remain
+ * readable and preserved when already set on a task.
+ */
+val PrimaryUiStatuses: List<TaskStatus> = listOf(
+    TaskStatus.TODO,
+    TaskStatus.IN_PROGRESS,
+    TaskStatus.ON_HOLD,
+    TaskStatus.DONE,
+    TaskStatus.CANCELLED
+)
+
+val PrimaryOpenUiStatuses: List<TaskStatus> = listOf(
+    TaskStatus.TODO,
+    TaskStatus.IN_PROGRESS,
+    TaskStatus.ON_HOLD
+)
+
+fun uiStatusOptionsFor(current: TaskStatus, includeTerminal: Boolean = true): List<TaskStatus> {
+    val base = if (includeTerminal) PrimaryUiStatuses else PrimaryOpenUiStatuses
+    return if (current in base) base else base + current
+}
+
+data class ProjectIconPreset(val glyph: String, val label: String)
+
+val ProjectIconPresets: List<ProjectIconPreset> = listOf(
+    ProjectIconPreset("\uF07B", "Folder"),
+    ProjectIconPreset("\uF0B1", "Work"),
+    ProjectIconPreset("\uF015", "Home"),
+    ProjectIconPreset("\uF19D", "Study"),
+    ProjectIconPreset("\uF121", "Code"),
+    ProjectIconPreset("\uF233", "Server"),
+    ProjectIconPreset("\uF004", "Health"),
+    ProjectIconPreset("\uF0D6", "Finance"),
+    ProjectIconPreset("\uF07A", "Shop"),
+    ProjectIconPreset("\uF072", "Travel"),
+    ProjectIconPreset("\uF02D", "Book"),
+    ProjectIconPreset("\uF005", "Star"),
+    ProjectIconPreset("\uF135", "Launch"),
+    ProjectIconPreset("\uF0AD", "Tools"),
+    ProjectIconPreset("\uF001", "Media"),
+    ProjectIconPreset("\uF0C0", "Team")
+)
+
+/**
+ * Sharp 0.dp square project icon styled like UiTaskStatusBox.
+ */
+@Composable
+fun UiProjectIcon(
+    color: Color,
+    icon: String? = null,
+    boxSize: Dp = 16.dp,
+    modifier: Modifier = Modifier
+) {
+    val fontSize = (boxSize.value * 0.58f).sp
+    val glyph = icon?.takeIf { it.isNotBlank() } ?: "\uF07B"
+    Box(
+        modifier = modifier
+            .size(boxSize)
+            .background(color.copy(alpha = 0.16f), RectangleShape)
+            .border(1.5.dp, color, RectangleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = glyph,
+            style = UiNerdIconStyle.copy(fontSize = fontSize, lineHeight = fontSize),
+            color = color
+        )
+    }
+}
+
+val ProjectColorPresets: List<Pair<String, String>> = listOf(
+    "#0F62FE" to "Blue",
+    "#A855F7" to "Purple",
+    "#EC4899" to "Pink",
+    "#DA1E28" to "Red",
+    "#F97316" to "Orange",
+    "#F1C21B" to "Amber",
+    "#24A148" to "Green",
+    "#14B8A6" to "Teal",
+    "#8D8D8D" to "Slate"
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun UiProjectSettingsSheet(
+    projectName: String,
+    currentColorHex: String?,
+    currentIcon: String?,
+    onDismiss: () -> Unit,
+    onSave: (colorHex: String?, icon: String?) -> Unit
+) {
+    var selectedColor by remember(projectName, currentColorHex) { mutableStateOf(currentColorHex) }
+    var selectedIcon by remember(projectName, currentIcon) { mutableStateOf(currentIcon) }
+    var customInput by remember(projectName, currentIcon) { mutableStateOf(currentIcon.orEmpty()) }
+    val previewColor = parseHexColor(selectedColor)
+
+    UiBottomPickerSheet(
+        title = "Project Settings · $projectName",
+        onDismiss = onDismiss
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(UiTokens.Background, RectangleShape)
+                    .border(UiTokens.BorderWidth, UiTokens.BorderSubtle, RectangleShape)
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                UiProjectIcon(
+                    color = previewColor,
+                    icon = selectedIcon,
+                    boxSize = 24.dp
+                )
+                Text(
+                    text = projectName,
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = UiTokens.TextPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+
+            UiSectionEyebrow("Color")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProjectColorPresets.forEach { (hex, label) ->
+                    val swatchColor = parseHexColor(hex)
+                    val isSelected = selectedColor.equals(hex, ignoreCase = true)
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .background(swatchColor, RectangleShape)
+                            .border(
+                                if (isSelected) 2.dp else UiTokens.BorderWidth,
+                                if (isSelected) UiTokens.BorderInverse else UiTokens.BorderSubtle,
+                                RectangleShape
+                            )
+                            .clickable { selectedColor = hex },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (isSelected) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = label,
+                                tint = UiTokens.TextOnColor,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                }
+                Box(
+                    modifier = Modifier
+                        .height(32.dp)
+                        .background(if (selectedColor.isNullOrBlank()) UiTokens.InfoSurface else UiTokens.Layer02, RectangleShape)
+                        .border(
+                            UiTokens.BorderWidth,
+                            if (selectedColor.isNullOrBlank()) UiTokens.Interactive else UiTokens.BorderSubtle,
+                            RectangleShape
+                        )
+                        .clickable { selectedColor = null }
+                        .padding(horizontal = 10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = "Default",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = UiTokens.TextPrimary
+                    )
+                }
+            }
+
+            UiDivider()
+
+            UiSectionEyebrow("Icon")
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ProjectIconPresets.forEach { preset ->
+                    val isSelected = (selectedIcon.isNullOrBlank() && preset.glyph == "\uF07B") ||
+                        selectedIcon == preset.glyph
+                    Row(
+                        modifier = Modifier
+                            .height(36.dp)
+                            .background(if (isSelected) UiTokens.InfoSurface else UiTokens.Layer02, RectangleShape)
+                            .border(
+                                UiTokens.BorderWidth,
+                                if (isSelected) UiTokens.Interactive else UiTokens.BorderSubtle,
+                                RectangleShape
+                            )
+                            .clickable {
+                                val next = if (preset.glyph == "\uF07B") null else preset.glyph
+                                selectedIcon = next
+                                customInput = next.orEmpty()
+                            }
+                            .padding(horizontal = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        UiProjectIcon(
+                            color = previewColor,
+                            icon = preset.glyph,
+                            boxSize = 18.dp
+                        )
+                        Text(
+                            text = preset.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = UiTokens.TextPrimary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            OutlinedTextField(
+                value = customInput,
+                onValueChange = { raw ->
+                    val trimmed = raw.take(4)
+                    customInput = trimmed
+                    selectedIcon = trimmed.trim().takeIf { it.isNotEmpty() }
+                },
+                label = { Text("Custom emoji or symbol") },
+                singleLine = true,
+                shape = RectangleShape,
+                colors = uiTextFieldColors(),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                androidx.compose.material3.OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RectangleShape,
+                    colors = uiOutlinedButtonColors(),
+                    border = uiOutlinedButtonBorder(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                ) {
+                    Text("Cancel")
+                }
+                androidx.compose.material3.Button(
+                    onClick = {
+                        onSave(
+                            selectedColor?.trim()?.takeIf { it.isNotEmpty() },
+                            selectedIcon?.trim()?.takeIf { it.isNotEmpty() }
+                        )
+                        onDismiss()
+                    },
+                    shape = RectangleShape,
+                    colors = uiPrimaryButtonColors(),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(40.dp)
+                ) {
+                    Text("Save")
+                }
+            }
+        }
+    }
+}
+
+/**
  * Crisp 0.dp SQUARE task status box (replaces circular radio buttons).
- * When [onStatusChange] is provided, tapping opens the Ui bottom status picker sheet
- * to choose any TaskStatus (To Do, In Progress, Planned, On Hold, Ready, Blocked, Deferred, Someday, Done, Cancelled).
+ * When [onStatusChange] is provided, tapping opens the Ui bottom status picker sheet.
  */
 @Composable
 fun UiTaskStatusBox(
@@ -1101,7 +1487,7 @@ fun UiTaskStatusBox(
             title = "Change Status",
             onDismiss = { showMenu = false }
         ) {
-            TaskStatus.entries.forEach { candidate ->
+            uiStatusOptionsFor(status, includeTerminal = true).forEach { candidate ->
                 UiDropdownMenuItem(
                     text = candidate.displayName,
                     selected = candidate == status,

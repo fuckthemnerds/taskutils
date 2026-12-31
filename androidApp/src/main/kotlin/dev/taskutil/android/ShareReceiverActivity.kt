@@ -4,7 +4,9 @@ import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
@@ -21,6 +23,7 @@ import dev.taskutil.android.storage.VaultPreferences
 import dev.taskutil.android.storage.VaultSnapshotCache
 import dev.taskutil.android.ui.QuickCaptureSheet
 import dev.taskutil.android.ui.TaskUtilTheme
+import dev.taskutil.android.ui.UiOverlayHost
 import dev.taskutil.core.model.ProjectItem
 import dev.taskutil.core.service.VaultTaskService
 import kotlinx.coroutines.Dispatchers
@@ -30,6 +33,10 @@ import kotlinx.coroutines.withContext
 class ShareReceiverActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
 
         val sharedSubject = intent?.getStringExtra(Intent.EXTRA_SUBJECT)?.trim().orEmpty()
         val sharedText = intent?.getStringExtra(Intent.EXTRA_TEXT)?.trim().orEmpty()
@@ -75,45 +82,47 @@ class ShareReceiverActivity : ComponentActivity() {
                     loaded = true
                 }
 
-                Box(modifier = Modifier.fillMaxSize()) {
-                    if (loaded) {
-                        QuickCaptureSheet(
-                            projects = projects,
-                            defaultInline = prefsState.defaultCaptureInline,
-                            defaultInlineFile = prefsState.defaultInlineFile,
-                            initialText = initialText,
-                            onDismiss = { finish() },
-                            onCreate = { req ->
-                                scope.launch {
-                                    val service = taskService
-                                    if (service != null) {
-                                        runCatching {
-                                            val created = service.createTask(req)
-                                            val snap = service.getSnapshot()
-                                            AndroidVaultSyncHelper.syncAfterBackgroundChange(
-                                                this@ShareReceiverActivity,
-                                                prefsState,
-                                                service,
-                                                snap,
-                                                created.id
-                                            )
-                                            Toast.makeText(
-                                                this@ShareReceiverActivity,
-                                                "Task added to TaskUtil",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                        }.onFailure { err ->
-                                            Toast.makeText(
-                                                this@ShareReceiverActivity,
-                                                err.message ?: "Could not save task",
-                                                Toast.LENGTH_LONG
-                                            ).show()
+                UiOverlayHost {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        if (loaded) {
+                            QuickCaptureSheet(
+                                projects = projects,
+                                defaultInline = prefsState.defaultCaptureInline,
+                                defaultInlineFile = prefsState.defaultInlineFile,
+                                initialText = initialText,
+                                onDismiss = { finish() },
+                                onCreate = { req ->
+                                    scope.launch {
+                                        val service = taskService
+                                        if (service != null) {
+                                            runCatching {
+                                                val created = service.createTask(req)
+                                                val snap = service.getSnapshot()
+                                                AndroidVaultSyncHelper.syncAfterBackgroundChange(
+                                                    this@ShareReceiverActivity,
+                                                    prefsState,
+                                                    service,
+                                                    snap,
+                                                    created.id
+                                                )
+                                                Toast.makeText(
+                                                    this@ShareReceiverActivity,
+                                                    "Task added to TaskUtil",
+                                                    Toast.LENGTH_SHORT
+                                                ).show()
+                                            }.onFailure { err ->
+                                                Toast.makeText(
+                                                    this@ShareReceiverActivity,
+                                                    err.message ?: "Could not save task",
+                                                    Toast.LENGTH_LONG
+                                                ).show()
+                                            }
                                         }
+                                        finish()
                                     }
-                                    finish()
                                 }
-                            }
-                        )
+                            )
+                        }
                     }
                 }
             }
