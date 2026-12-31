@@ -319,7 +319,7 @@ class VaultConfigManager(
     }
 
     companion object {
-        const val APP_VERSION = "1.0.0"
+        const val APP_VERSION = "1.1.0"
         private val VALID_SLUG_REGEX = Regex("^[a-z0-9][a-z0-9_-]*$")
         const val SETTINGS_DIR = "taskutil/Settings"
         const val SETTINGS_FILE = "$SETTINGS_DIR/settings.json"

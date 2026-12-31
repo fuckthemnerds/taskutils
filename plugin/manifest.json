@@ -1,7 +1,7 @@
 {
   "id": "taskutil",
   "name": "TaskUtil",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "minAppVersion": "1.6.0",
   "description": "Task and project manager for your vault, synced with the TaskUtil Android app and CLI.",
   "author": "TaskUtil",
